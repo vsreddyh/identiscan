@@ -101,7 +101,7 @@ if __name__ == "__main__":
     # Debug mode (reloader + debugger) must never be on by default: enable
     # explicitly with FLASK_DEBUG=1 for local development only.
     app.run(
-        host=os.environ.get("FACE_HOST") or "127.0.0.1",
+        host=(os.environ.get("FACE_HOST") or "").strip() or "127.0.0.1",
         port=face_port(),
         debug=os.environ.get("FLASK_DEBUG") == "1",
     )

@@ -85,6 +85,14 @@ const compareStudentPhoto = async (req, res) => {
       });
     }
 
+    // Guard storage before any DB read: with no usable connection the
+    // lookups below would buffer-then-throw (500) instead of failing fast.
+    // The same bucket handle is reused for the enrolled-photo read later.
+    const bucket = getPhotosBucket();
+    if (!bucket) {
+      return res.status(503).json({ message: "Photo storage unavailable" });
+    }
+
     // Find student by roll number
     const student = await students.findOne({ rollNumber });
     if (!student || !student.photo) {
@@ -115,10 +123,8 @@ const compareStudentPhoto = async (req, res) => {
     let image2Data;
     let image2ContentType;
     try {
-      const bucket = getPhotosBucket();
-      if (!bucket) {
-        return res.status(503).json({ message: "Photo storage unavailable" });
-      }
+      // bucket was guarded (503) before the first DB read above and is
+      // reused here for the enrolled-photo read.
       const storedFile = await bucket.find({ _id: student.photo }).next();
       if (!storedFile) {
         return res.status(404).json({
