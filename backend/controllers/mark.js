@@ -1,6 +1,11 @@
-const { students, records, activeDates, Batches } = require("../Schema.js");
+const {
+  students,
+  records,
+  activeDates,
+  Batches,
+  getPhotosBucket,
+} = require("../Schema.js");
 const axios = require("axios");
-const mongoose = require("mongoose");
 const FormData = require("form-data");
 const { schoolHour, startOfSchoolDay } = require("../schoolTime.js");
 const { detectImage } = require("../validateImage.js");
@@ -80,6 +85,15 @@ const compareStudentPhoto = async (req, res) => {
       });
     }
 
+    // Guard storage before any DB read: with no usable connection the
+    // lookups below would buffer-then-throw (500) instead of failing fast.
+    // The handle is re-resolved just before the GridFS read below: the
+    // connection may have dropped and reconnected across the awaits, which
+    // would leave this handle pointing at the closed db.
+    if (!getPhotosBucket()) {
+      return res.status(503).json({ message: "Photo storage unavailable" });
+    }
+
     // Find student by roll number
     const student = await students.findOne({ rollNumber });
     if (!student || !student.photo) {
@@ -110,9 +124,13 @@ const compareStudentPhoto = async (req, res) => {
     let image2Data;
     let image2ContentType;
     try {
-      const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
-        bucketName: "photos",
-      });
+      // Re-resolved just before use (not reused from the early guard): the
+      // connection may have dropped and reconnected across the awaits
+      // above, and only a fresh handle is guaranteed live.
+      const bucket = getPhotosBucket();
+      if (!bucket) {
+        return res.status(503).json({ message: "Photo storage unavailable" });
+      }
       const storedFile = await bucket.find({ _id: student.photo }).next();
       if (!storedFile) {
         return res.status(404).json({

@@ -1,14 +1,11 @@
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
-const MONGODB_URI = process.env.MONGODB_URI || process.env.url;
-mongoose
-  .connect(MONGODB_URI)
-  .then(() => {
-    console.log("Connected to MongoDB successfully!");
-  })
-  .catch((err) => {
-    console.error("MongoDB connection error:", err.message);
-  });
+
+// No connect() here and no open-on-import bucket: backend/index.js owns the
+// Mongoose connection (note it additionally runs its own MongoClient for
+// the session store), so importing this module never opens a connection as
+// a side effect. Standalone consumers (scripts, tests) must connect first;
+// queries issued before that buffer instead of running.
 
 const studentSchema = new mongoose.Schema(
   {
@@ -47,6 +44,22 @@ const recordSchema = new mongoose.Schema(
 // One check-in record per student per day: the find-then-save in compare()
 // races under simultaneous scans, so the index is the backstop.
 recordSchema.index({ student: 1, date: 1 }, { unique: true });
+
+// Resolve the GridFS bucket from the live connection on every use: a
+// module-level handle pinned at first connect goes stale on reconnect.
+// Returns null unless the connection is fully open (readyState 1), so
+// callers can answer 503 instead of throwing on a missing handle or
+// hanging on a half-open one.
+function getPhotosBucket() {
+  if (mongoose.connection.readyState !== 1) {
+    return null;
+  }
+  const db = mongoose.connection.db;
+  if (!db) {
+    return null;
+  }
+  return new mongoose.mongo.GridFSBucket(db, { bucketName: "photos" });
+}
 
 const dateSchema = new mongoose.Schema(
   {
@@ -88,12 +101,11 @@ async function deleteStudentPhotos(studentIds) {
     return;
   }
 
-  const db = mongoose.connection.db;
-  if (!db) {
+  const bucket = getPhotosBucket();
+  if (!bucket) {
     return;
   }
 
-  const bucket = new mongoose.mongo.GridFSBucket(db, { bucketName: "photos" });
   const studentsWithPhotos = await mongoose
     .model("students")
     .find({ _id: { $in: studentIds }, photo: { $ne: null } }, { photo: 1 })
@@ -208,4 +220,5 @@ module.exports = {
   activeDates: activeDates,
   Batches: Batches,
   classes: classes,
+  getPhotosBucket: getPhotosBucket,
 };

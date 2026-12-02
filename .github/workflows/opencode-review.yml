@@ -52,3 +52,12 @@ jobs:
             a false claim, and post them as a PR comment. Do not modify code,
             push commits, or create branches or PRs. If there are none, say so
             once and stop.
+            Hard rules — this review is strictly read-only, and CI fails if
+            you leave the tree dirty (the runner commits and pushes anything
+            left behind, which this job is not permitted to do):
+            - Do NOT create, modify, or delete any file inside the
+              checked-out repository. Use /tmp (outside the repo) for any
+              scratch output and delete it when done.
+            - Before finishing, run `git status --porcelain` and remove
+              anything you added or changed so the tree is exactly as you
+              found it. A clean tree is part of a successful review.
