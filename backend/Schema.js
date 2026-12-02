@@ -101,12 +101,11 @@ async function deleteStudentPhotos(studentIds) {
     return;
   }
 
-  const db = mongoose.connection.db;
-  if (!db) {
+  const bucket = getPhotosBucket();
+  if (!bucket) {
     return;
   }
 
-  const bucket = new mongoose.mongo.GridFSBucket(db, { bucketName: "photos" });
   const studentsWithPhotos = await mongoose
     .model("students")
     .find({ _id: { $in: studentIds }, photo: { $ne: null } }, { photo: 1 })
