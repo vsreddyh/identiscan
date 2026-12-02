@@ -61,6 +61,14 @@ const compareStudentPhoto = async (req, res) => {
       });
     }
 
+    // Over-limit uploads arrive truncated: reject with 413 rather than
+    // forwarding a corrupt file to the face service.
+    if (image1.truncated) {
+      return res.status(413).json({
+        message: "File size limit exceeded (max 10MB)",
+      });
+    }
+
     // The kiosk capture must be a real image too: garbage forwarded to the
     // face service burns CPU and can never match.
     if (!detectImage(image1.data)) {
@@ -106,6 +114,14 @@ const compareStudentPhoto = async (req, res) => {
       if (!storedFile) {
         return res.status(404).json({
           message: "Student photo not found",
+        });
+      }
+      // Cap the pre-validation legacy tail: validate before buffering the
+      // whole file so a huge stored row cannot OOM the server.
+      if (storedFile.length > 10 * 1024 * 1024) {
+        return res.status(400).json({
+          message:
+            "Enrolled photo exceeds size limit; please re-enrol the student",
         });
       }
       image2ContentType = storedFile.contentType || image2ContentType;

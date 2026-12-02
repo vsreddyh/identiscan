@@ -85,6 +85,14 @@ const addStudent = async (req, res) => {
     });
   }
 
+  // Over-limit uploads arrive truncated: reject with 413 rather than
+  // storing or forwarding a corrupt file.
+  if (req.files.photo.truncated) {
+    return res.status(413).json({
+      message: "File size limit exceeded (max 10MB)",
+    });
+  }
+
   // Never trust the client-supplied MIME type: accept only buffers whose
   // magic bytes match a supported image format, and store the detected
   // type so downloads are served as the image they really are.
@@ -157,6 +165,9 @@ const addStudent = async (req, res) => {
 // Helper function to get photo
 const getStudentPhoto = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.photoId)) {
+      return res.status(400).json({ message: "Invalid photo id" });
+    }
     const photoId = new mongoose.Types.ObjectId(req.params.photoId);
 
     // Look the file up first: opening a download stream for a missing id

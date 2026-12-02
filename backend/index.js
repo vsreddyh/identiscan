@@ -17,17 +17,13 @@ const MONGODB_URI = process.env.MONGODB_URI || process.env.url;
 // carry CORS headers for the cross-origin frontends.
 // Cap uploads: without limits the middleware buffers whole files in memory,
 // so one large upload can exhaust the server. 10MB comfortably fits phone
-// photos; over-limit uploads get a JSON 413 via limitHandler.
+// photos. Over-limit files are truncated with `truncated: true` and each
+// upload route answers 413 itself (instead of abortOnLimit/limitHandler,
+// whose combination is unsupported upstream and races connection close).
 app.use(cors());
 app.use(
   fileUpload({
     limits: { fileSize: 10 * 1024 * 1024 },
-    abortOnLimit: true,
-    limitHandler: (req, res) => {
-      res
-        .status(413)
-        .json({ message: "File size limit exceeded (max 10MB)" });
-    },
   }),
 );
 // MongoDB Connection
