@@ -94,12 +94,14 @@ const addStudent = async (req, res) => {
   }
 
   // Never trust the client-supplied MIME type: accept only buffers whose
-  // magic bytes match a supported image format, and store the detected
-  // type so downloads are served as the image they really are.
+  // magic bytes match a supported image format and that clear the MIN_BYTES
+  // floor (no real enrolment photo is smaller; tiny header-valid buffers
+  // would only fail later in Flask). Store the detected type.
   const detectedMime = detectImage(req.files.photo.data);
   if (!detectedMime) {
     return res.status(400).json({
-      message: "Photo must be a JPEG, PNG, GIF, or WebP image",
+      message:
+        "Photo must be a JPEG, PNG, GIF, or WebP image of at least 100 bytes",
     });
   }
 
@@ -177,6 +179,37 @@ const getStudentPhoto = async (req, res) => {
       return res.status(404).json({ message: "Photo not found" });
     }
 
+    // Cap legacy oversized rows: this public route must not stream
+    // unbounded bytes. New enrolments are capped at 10MB on upload, so
+    // anything larger is not a usable photo — refuse, don't serve.
+    if (file.length > 10 * 1024 * 1024) {
+      return res.status(400).json({
+        message: "Stored photo exceeds size limit; please re-enrol the student",
+      });
+    }
+
+    // Serve the sniffed bytes, not the stored content type: rows written
+    // before upload validation carry the client-supplied type verbatim, so
+    // a legacy { contentType: "image/jpeg", bytes: <ELF> } row must not be
+    // served as an image. One header-only ranged read (256 bytes, above
+    // the MIN_BYTES floor so valid photos are recognised), then the single
+    // full download stream below — no double cursors.
+    let contentType = "application/octet-stream";
+    try {
+      const head = await new Promise((resolve, reject) => {
+        const parts = [];
+        bucket
+          .openDownloadStream(photoId, { start: 0, end: 256 })
+          .on("data", (chunk) => parts.push(chunk))
+          .on("error", reject)
+          .on("end", () => resolve(Buffer.concat(parts)));
+      });
+      contentType = detectImage(head) || contentType;
+    } catch (headError) {
+      console.error("Error sniffing photo header:", headError);
+    }
+    res.set("Content-Type", contentType);
+
     // Create download stream
     const downloadStream = bucket.openDownloadStream(photoId);
     // Pipe errors surface asynchronously, outside the try/catch: a delete
@@ -189,26 +222,6 @@ const getStudentPhoto = async (req, res) => {
         res.destroy();
       }
     });
-
-    // Serve the sniffed bytes, not the stored content type: rows written
-    // before upload validation carry the client-supplied type verbatim, so
-    // a legacy { contentType: "image/jpeg", bytes: <ELF> } row must not be
-    // served as an image. Header-only ranged read — no full download.
-    let contentType = "application/octet-stream";
-    try {
-      const head = await new Promise((resolve, reject) => {
-        const parts = [];
-        bucket
-          .openDownloadStream(photoId, { start: 0, end: 13 })
-          .on("data", (chunk) => parts.push(chunk))
-          .on("error", reject)
-          .on("end", () => resolve(Buffer.concat(parts)));
-      });
-      contentType = detectImage(head) || contentType;
-    } catch (headError) {
-      console.error("Error sniffing photo header:", headError);
-    }
-    res.set("Content-Type", contentType);
 
     // Pipe the file to response
     downloadStream.pipe(res);

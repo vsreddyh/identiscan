@@ -75,7 +75,8 @@ const compareStudentPhoto = async (req, res) => {
     const mime1 = detectImage(image1.data);
     if (!mime1) {
       return res.status(400).json({
-        message: "Photo must be a JPEG, PNG, GIF, or WebP image",
+        message:
+          "Photo must be a JPEG, PNG, GIF, or WebP image of at least 100 bytes",
       });
     }
 

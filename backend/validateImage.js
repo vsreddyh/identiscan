@@ -44,8 +44,10 @@ const SIGNATURES = [
 // Returns the detected image MIME type, or null when the buffer is not a
 // supported image. Never trusts the client-supplied MIME type or filename.
 // Header-only sniffing cannot tell a truncated-but-valid header from a full
-// image, so buffers under MIN_BYTES are rejected: no real enrolment photo
-// is that small, and a 3-byte "JPEG" would only 500 later in Flask.
+// image, so buffers under MIN_BYTES (100) are rejected: no real enrolment
+// or kiosk photo is that small, and a 3-byte "JPEG" would only 500 later in
+// Flask. Documented floor — tiny but magic-valid images are refused openly
+// rather than failing obscurely downstream.
 const MIN_BYTES = 100;
 
 function detectImage(buffer) {
