@@ -7,6 +7,7 @@ const {
 } = require("../Schema.js");
 const mongoose = require("mongoose");
 const moment = require("moment"); // To handle date calculations, if needed for active days
+const { detectImage } = require("../validateImage.js");
 let bucket;
 mongoose.connection.once("open", () => {
   bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
@@ -84,6 +85,26 @@ const addStudent = async (req, res) => {
     });
   }
 
+  // Over-limit uploads arrive truncated: reject with 413 rather than
+  // storing or forwarding a corrupt file.
+  if (req.files.photo.truncated) {
+    return res.status(413).json({
+      message: "File size limit exceeded (max 10MB)",
+    });
+  }
+
+  // Never trust the client-supplied MIME type: accept only buffers whose
+  // magic bytes match a supported image format and that clear the MIN_BYTES
+  // floor (no real enrolment photo is smaller; tiny header-valid buffers
+  // would only fail later in Flask). Store the detected type.
+  const detectedMime = detectImage(req.files.photo.data);
+  if (!detectedMime) {
+    return res.status(400).json({
+      message:
+        "Photo must be a JPEG, PNG, GIF, or WebP image of at least 100 bytes",
+    });
+  }
+
   let uploadedFileId = null;
 
   try {
@@ -92,7 +113,7 @@ const addStudent = async (req, res) => {
 
     // Create upload stream
     const uploadStream = bucket.openUploadStream(filename, {
-      contentType: req.files.photo.mimetype,
+      contentType: detectedMime,
     });
 
     // Get the file id
@@ -146,18 +167,61 @@ const addStudent = async (req, res) => {
 // Helper function to get photo
 const getStudentPhoto = async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.photoId)) {
+      return res.status(400).json({ message: "Invalid photo id" });
+    }
     const photoId = new mongoose.Types.ObjectId(req.params.photoId);
 
-    // Create download stream
-    const downloadStream = bucket.openDownloadStream(photoId);
-
-    // Set proper content type header
+    // Look the file up first: opening a download stream for a missing id
+    // leaves an errored stream with no listener, which throws.
     const file = await bucket.find({ _id: photoId }).next();
     if (!file) {
       return res.status(404).json({ message: "Photo not found" });
     }
 
-    res.set("Content-Type", file.contentType);
+    // Cap legacy oversized rows: this public route must not stream
+    // unbounded bytes. New enrolments are capped at 10MB on upload, so
+    // anything larger is not a usable photo — refuse, don't serve.
+    if (file.length > 10 * 1024 * 1024) {
+      return res.status(400).json({
+        message: "Stored photo exceeds size limit; please re-enrol the student",
+      });
+    }
+
+    // Serve the sniffed bytes, not the stored content type: rows written
+    // before upload validation carry the client-supplied type verbatim, so
+    // a legacy { contentType: "image/jpeg", bytes: <ELF> } row must not be
+    // served as an image. One header-only ranged read (256 bytes, above
+    // the MIN_BYTES floor so valid photos are recognised), then the single
+    // full download stream below — no double cursors.
+    let contentType = "application/octet-stream";
+    try {
+      const head = await new Promise((resolve, reject) => {
+        const parts = [];
+        bucket
+          .openDownloadStream(photoId, { start: 0, end: 256 })
+          .on("data", (chunk) => parts.push(chunk))
+          .on("error", reject)
+          .on("end", () => resolve(Buffer.concat(parts)));
+      });
+      contentType = detectImage(head) || contentType;
+    } catch (headError) {
+      console.error("Error sniffing photo header:", headError);
+    }
+    res.set("Content-Type", contentType);
+
+    // Create download stream
+    const downloadStream = bucket.openDownloadStream(photoId);
+    // Pipe errors surface asynchronously, outside the try/catch: a delete
+    // or DB drop mid-stream must end the response, not throw unobserved.
+    downloadStream.on("error", (streamError) => {
+      console.error("Error streaming photo:", streamError);
+      if (!res.headersSent) {
+        res.status(500).json({ message: "Error streaming photo" });
+      } else {
+        res.destroy();
+      }
+    });
 
     // Pipe the file to response
     downloadStream.pipe(res);

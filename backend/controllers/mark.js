@@ -3,6 +3,7 @@ const axios = require("axios");
 const mongoose = require("mongoose");
 const FormData = require("form-data");
 const { schoolHour, startOfSchoolDay } = require("../schoolTime.js");
+const { detectImage } = require("../validateImage.js");
 
 const FACE_API_URL = process.env.FACE_API_URL || "http://localhost:5004";
 
@@ -60,6 +61,25 @@ const compareStudentPhoto = async (req, res) => {
       });
     }
 
+    // Over-limit uploads arrive truncated: reject with 413 rather than
+    // forwarding a corrupt file to the face service.
+    if (image1.truncated) {
+      return res.status(413).json({
+        message: "File size limit exceeded (max 10MB)",
+      });
+    }
+
+    // The kiosk capture must be a real image too: garbage forwarded to the
+    // face service burns CPU and can never match. Forward the sniffed type,
+    // not the client-supplied one.
+    const mime1 = detectImage(image1.data);
+    if (!mime1) {
+      return res.status(400).json({
+        message:
+          "Photo must be a JPEG, PNG, GIF, or WebP image of at least 100 bytes",
+      });
+    }
+
     // Find student by roll number
     const student = await students.findOne({ rollNumber });
     if (!student || !student.photo) {
@@ -88,7 +108,7 @@ const compareStudentPhoto = async (req, res) => {
     // self-call: fewer failure hops and no dependency on the server's own
     // listening socket on the check-in path.
     let image2Data;
-    let image2ContentType = "image/jpeg";
+    let image2ContentType;
     try {
       const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
         bucketName: "photos",
@@ -97,6 +117,14 @@ const compareStudentPhoto = async (req, res) => {
       if (!storedFile) {
         return res.status(404).json({
           message: "Student photo not found",
+        });
+      }
+      // Cap the pre-validation legacy tail: validate before buffering the
+      // whole file so a huge stored row cannot OOM the server.
+      if (storedFile.length > 10 * 1024 * 1024) {
+        return res.status(400).json({
+          message:
+            "Enrolled photo exceeds size limit; please re-enrol the student",
         });
       }
       image2ContentType = storedFile.contentType || image2ContentType;
@@ -109,6 +137,16 @@ const compareStudentPhoto = async (req, res) => {
           .on("end", resolve);
       });
       image2Data = Buffer.concat(chunks);
+      // Rows written before upload validation can hold non-image bytes;
+      // never forward those to the face service — fail fast instead, and
+      // forward the sniffed type rather than the stored client-supplied one.
+      image2ContentType = detectImage(image2Data);
+      if (!image2ContentType) {
+        return res.status(400).json({
+          message:
+            "Enrolled photo is not a valid image; please re-enrol the student",
+        });
+      }
     } catch (gridError) {
       console.error("Error reading enrolled photo:", gridError);
       return res.status(500).json({
@@ -123,7 +161,7 @@ const compareStudentPhoto = async (req, res) => {
     // Append image1 (the uploaded file)
     formData.append("image1", image1.data, {
       filename: image1.name,
-      contentType: image1.mimetype,
+      contentType: mime1,
     });
 
     // Append image2 (the retrieved photo)
