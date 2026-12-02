@@ -55,9 +55,8 @@ Notes:
 
 - `MONGODB_URI` is the supported name; the older `url` variable is still read as
   a fallback.
-- Inter-service URLs default to localhost. Set `BACKEND_URL` (default
-  `http://localhost:5003`) and `FACE_API_URL` (default `http://localhost:5004`)
-  for non-local deploys.
+- Inter-service URLs default to localhost. Set `FACE_API_URL` (default
+  `http://localhost:5004`) for non-local deploys.
 - The 12:00 check-in/out rule and day boundaries run on the school wall
   clock, not server-local time. Set `SCHOOL_TZ` (default `Asia/Kolkata`) if
   the school is in another timezone; all readers and writers share it.

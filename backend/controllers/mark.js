@@ -4,8 +4,6 @@ const mongoose = require("mongoose");
 const FormData = require("form-data");
 const { schoolHour, startOfSchoolDay } = require("../schoolTime.js");
 
-const BACKEND_URL =
-  process.env.BACKEND_URL || `http://localhost:${process.env.PORT || 5003}`;
 const FACE_API_URL = process.env.FACE_API_URL || "http://localhost:5004";
 
 const checkRoll = async (req, res) => {
@@ -86,11 +84,38 @@ const compareStudentPhoto = async (req, res) => {
       });
     }
 
-    // Get the stored photo as a buffer
-    const image2Response = await axios.get(
-      `${BACKEND_URL}/admin/students/photo/${student.photo}`,
-      { responseType: "arraybuffer" },
-    );
+    // Read the enrolled photo straight from GridFS instead of an HTTP
+    // self-call: fewer failure hops and no dependency on the server's own
+    // listening socket on the check-in path.
+    let image2Data;
+    let image2ContentType = "image/jpeg";
+    try {
+      const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
+        bucketName: "photos",
+      });
+      const storedFile = await bucket.find({ _id: student.photo }).next();
+      if (!storedFile) {
+        return res.status(404).json({
+          message: "Student photo not found",
+        });
+      }
+      image2ContentType = storedFile.contentType || image2ContentType;
+      const chunks = [];
+      await new Promise((resolve, reject) => {
+        bucket
+          .openDownloadStream(student.photo)
+          .on("data", (chunk) => chunks.push(chunk))
+          .on("error", reject)
+          .on("end", resolve);
+      });
+      image2Data = Buffer.concat(chunks);
+    } catch (gridError) {
+      console.error("Error reading enrolled photo:", gridError);
+      return res.status(500).json({
+        message: "Error reading enrolled photo",
+        error: gridError.message,
+      });
+    }
 
     // Create FormData instance
     const formData = new FormData();
@@ -102,9 +127,9 @@ const compareStudentPhoto = async (req, res) => {
     });
 
     // Append image2 (the retrieved photo)
-    formData.append("image2", Buffer.from(image2Response.data), {
+    formData.append("image2", image2Data, {
       filename: "stored-photo.jpg",
-      contentType: image2Response.headers["content-type"],
+      contentType: image2ContentType,
     });
 
     // Send both photos to Flask endpoint
@@ -146,14 +171,30 @@ const compareStudentPhoto = async (req, res) => {
         });
       }
 
-      // Create new attendance record
+      // Create new attendance record. The unique (student, date) index is
+      // the backstop for simultaneous scans; surface the lost race as the
+      // same friendly duplicate message rather than a 500.
       const newRecord = new records({
         student: student._id,
         batch: student.batch,
         date: currentDate,
         inTime: now,
       });
-      await newRecord.save();
+      try {
+        await newRecord.save();
+      } catch (saveError) {
+        if (saveError.code === 11000) {
+          const raced = await records.findOne({
+            student: student._id,
+            date: currentDate,
+          });
+          return res.status(400).json({
+            message: "Already checked in for today",
+            inTime: raced?.inTime,
+          });
+        }
+        throw saveError;
+      }
 
       return res.json({
         ...flaskResponse.data,
