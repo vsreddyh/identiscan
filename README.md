@@ -58,6 +58,19 @@ Notes:
 - Inter-service URLs default to localhost. Set `BACKEND_URL` (default
   `http://localhost:5003`) and `FACE_API_URL` (default `http://localhost:5004`)
   for non-local deploys.
+- The 12:00 check-in/out rule and day boundaries run on the school wall
+  clock, not server-local time. Set `SCHOOL_TZ` (default `Asia/Kolkata`) if
+  the school is in another timezone; all readers and writers share it.
+- `SCHOOL_TZ` is read once at backend startup: **restart the backend**
+  after changing it. An invalid value logs an error and falls back to UTC
+  (check-ins keep working; fix the value and restart).
+- **Upgrade with nothing in flight.** Dates stored before the school-clock
+  change use server-local midnight and will not match the new lookups:
+  after upgrading, re-run `POST /admin/activateToday`, otherwise
+  `checkRoll`/`compare` answer 404 `No active date found`. Any check-in
+  recorded that morning is stranded — its record misses the new lookup,
+  so check-out answers 400 `No check-in record found`. Upgrade (and change
+  timezones) before the school day starts, then re-activate.
 - Auth: passwords are hashed with bcrypt and `express-session` is configured
   with a MongoDB store, but **no route enforces the session yet**. Every
   admin/batch/class/student/compare route is public, `cors()` is not configured

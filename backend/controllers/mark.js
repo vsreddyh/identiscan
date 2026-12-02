@@ -2,6 +2,7 @@ const { students, records, activeDates, Batches } = require("../Schema.js");
 const axios = require("axios");
 const mongoose = require("mongoose");
 const FormData = require("form-data");
+const { schoolHour, startOfSchoolDay } = require("../schoolTime.js");
 
 const BACKEND_URL =
   process.env.BACKEND_URL || `http://localhost:${process.env.PORT || 5003}`;
@@ -25,8 +26,9 @@ const checkRoll = async (req, res) => {
     }
 
     // Get today's date
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    // School wall clock, not server-local: the day boundary must match
+    // what activateToday stored.
+    const today = startOfSchoolDay();
 
     const activeDate = await activeDates.findOne({
       date: today,
@@ -71,8 +73,8 @@ const compareStudentPhoto = async (req, res) => {
     // Attendance is only marked on days an admin has activated for this
     // batch/class. checkRoll() enforces the same rule for the UI flow; this
     // check keeps direct /admin/compare calls from bypassing it.
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+    // School wall clock, matching activateToday's stored dates.
+    const today = startOfSchoolDay();
     const activeDate = await activeDates.findOne({
       date: today,
       batch: student.batch,
@@ -122,11 +124,11 @@ const compareStudentPhoto = async (req, res) => {
     }
     console.log(flaskResponse.data);
 
-    // Get current date and time
-    let now = new Date();
-    const currentHour = now.getHours();
-    const currentDate = new Date(now.setHours(0, 0, 0, 0));
-    now = new Date();
+    // Get current date and time on the school wall clock: the 12:00
+    // check-in/check-out rule must follow school time, not server time.
+    const now = new Date();
+    const currentHour = schoolHour(now);
+    const currentDate = startOfSchoolDay(now);
 
     // Check for existing record for today
     const existingRecord = await records.findOne({
