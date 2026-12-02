@@ -118,6 +118,14 @@ const compareStudentPhoto = async (req, res) => {
           .on("end", resolve);
       });
       image2Data = Buffer.concat(chunks);
+      // Rows written before upload validation can hold non-image bytes;
+      // never forward those to the face service — fail fast instead.
+      if (!detectImage(image2Data)) {
+        return res.status(400).json({
+          message:
+            "Enrolled photo is not a valid image; please re-enrol the student",
+        });
+      }
     } catch (gridError) {
       console.error("Error reading enrolled photo:", gridError);
       return res.status(500).json({

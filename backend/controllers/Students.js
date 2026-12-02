@@ -168,13 +168,26 @@ const getStudentPhoto = async (req, res) => {
 
     // Create download stream
     const downloadStream = bucket.openDownloadStream(photoId);
+    // Pipe errors surface asynchronously, outside the try/catch: a delete
+    // or DB drop mid-stream must end the response, not throw unobserved.
+    downloadStream.on("error", (streamError) => {
+      console.error("Error streaming photo:", streamError);
+      if (!res.headersSent) {
+        res.status(500).json({ message: "Error streaming photo" });
+      } else {
+        res.destroy();
+      }
+    });
 
-    // Set proper content type header. Only serve stored image types as
-    // images: rows written before upload validation could carry an
-    // attacker-supplied content type.
+    // Set proper content type header. Only the four validated image types
+    // are served as images: rows written before upload validation could
+    // carry an attacker-supplied type such as image/svg+xml, which runs
+    // scripts on direct navigation.
     const contentType =
-      typeof file.contentType === "string" &&
-      file.contentType.startsWith("image/")
+      file.contentType === "image/jpeg" ||
+      file.contentType === "image/png" ||
+      file.contentType === "image/gif" ||
+      file.contentType === "image/webp"
         ? file.contentType
         : "application/octet-stream";
     res.set("Content-Type", contentType);
