@@ -190,17 +190,24 @@ const getStudentPhoto = async (req, res) => {
       }
     });
 
-    // Set proper content type header. Only the four validated image types
-    // are served as images: rows written before upload validation could
-    // carry an attacker-supplied type such as image/svg+xml, which runs
-    // scripts on direct navigation.
-    const contentType =
-      file.contentType === "image/jpeg" ||
-      file.contentType === "image/png" ||
-      file.contentType === "image/gif" ||
-      file.contentType === "image/webp"
-        ? file.contentType
-        : "application/octet-stream";
+    // Serve the sniffed bytes, not the stored content type: rows written
+    // before upload validation carry the client-supplied type verbatim, so
+    // a legacy { contentType: "image/jpeg", bytes: <ELF> } row must not be
+    // served as an image. Header-only ranged read — no full download.
+    let contentType = "application/octet-stream";
+    try {
+      const head = await new Promise((resolve, reject) => {
+        const parts = [];
+        bucket
+          .openDownloadStream(photoId, { start: 0, end: 13 })
+          .on("data", (chunk) => parts.push(chunk))
+          .on("error", reject)
+          .on("end", () => resolve(Buffer.concat(parts)));
+      });
+      contentType = detectImage(head) || contentType;
+    } catch (headError) {
+      console.error("Error sniffing photo header:", headError);
+    }
     res.set("Content-Type", contentType);
 
     // Pipe the file to response

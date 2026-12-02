@@ -12,14 +12,12 @@ const fileUpload = require("express-fileupload");
 const app = express();
 const PORT = process.env.PORT || 5003;
 const MONGODB_URI = process.env.MONGODB_URI || process.env.url;
-// Middleware: cors() first so even early-rejected responses (e.g. the
-// upload size limit below, which ends the response without calling next())
-// carry CORS headers for the cross-origin frontends.
+// Middleware: cors() first so every response — including rejections from
+// later middleware — carries CORS headers for the cross-origin frontends.
 // Cap uploads: without limits the middleware buffers whole files in memory,
 // so one large upload can exhaust the server. 10MB comfortably fits phone
-// photos. Over-limit files are truncated with `truncated: true` and each
-// upload route answers 413 itself (instead of abortOnLimit/limitHandler,
-// whose combination is unsupported upstream and races connection close).
+// photos; over-limit files arrive truncated and each upload route answers
+// 413 itself (see the truncated checks in Students.js/mark.js).
 app.use(cors());
 app.use(
   fileUpload({

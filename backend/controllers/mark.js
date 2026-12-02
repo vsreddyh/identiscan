@@ -70,8 +70,10 @@ const compareStudentPhoto = async (req, res) => {
     }
 
     // The kiosk capture must be a real image too: garbage forwarded to the
-    // face service burns CPU and can never match.
-    if (!detectImage(image1.data)) {
+    // face service burns CPU and can never match. Forward the sniffed type,
+    // not the client-supplied one.
+    const mime1 = detectImage(image1.data);
+    if (!mime1) {
       return res.status(400).json({
         message: "Photo must be a JPEG, PNG, GIF, or WebP image",
       });
@@ -105,7 +107,7 @@ const compareStudentPhoto = async (req, res) => {
     // self-call: fewer failure hops and no dependency on the server's own
     // listening socket on the check-in path.
     let image2Data;
-    let image2ContentType = "image/jpeg";
+    let image2ContentType;
     try {
       const bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
         bucketName: "photos",
@@ -135,8 +137,10 @@ const compareStudentPhoto = async (req, res) => {
       });
       image2Data = Buffer.concat(chunks);
       // Rows written before upload validation can hold non-image bytes;
-      // never forward those to the face service — fail fast instead.
-      if (!detectImage(image2Data)) {
+      // never forward those to the face service — fail fast instead, and
+      // forward the sniffed type rather than the stored client-supplied one.
+      image2ContentType = detectImage(image2Data);
+      if (!image2ContentType) {
         return res.status(400).json({
           message:
             "Enrolled photo is not a valid image; please re-enrol the student",
@@ -156,7 +160,7 @@ const compareStudentPhoto = async (req, res) => {
     // Append image1 (the uploaded file)
     formData.append("image1", image1.data, {
       filename: image1.name,
-      contentType: image1.mimetype,
+      contentType: mime1,
     });
 
     // Append image2 (the retrieved photo)

@@ -43,8 +43,13 @@ const SIGNATURES = [
 
 // Returns the detected image MIME type, or null when the buffer is not a
 // supported image. Never trusts the client-supplied MIME type or filename.
+// Header-only sniffing cannot tell a truncated-but-valid header from a full
+// image, so buffers under MIN_BYTES are rejected: no real enrolment photo
+// is that small, and a 3-byte "JPEG" would only 500 later in Flask.
+const MIN_BYTES = 100;
+
 function detectImage(buffer) {
-  if (!Buffer.isBuffer(buffer)) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < MIN_BYTES) {
     return null;
   }
   for (const { mime, test } of SIGNATURES) {
