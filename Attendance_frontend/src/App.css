@@ -166,6 +166,15 @@
   text-align: center;
 }
 
+.countdown-message {
+  background-color: rgb(254, 249, 195);
+  color: rgb(133, 77, 14);
+  padding: 0.5rem;
+  border-radius: 0.25rem;
+  margin-bottom: 1rem;
+  text-align: center;
+}
+
 .hidden {
   display: none;
 }
