@@ -82,10 +82,26 @@ def compare_faces():
 if __name__ == "__main__":
     import os
 
+    def face_port():
+        raw = os.environ.get("FACE_PORT", "5004").strip()
+        if not raw:
+            return 5004
+        try:
+            port = int(raw)
+        except ValueError:
+            raise SystemExit(
+                f"Invalid FACE_PORT={raw!r}: must be an integer 1-65535"
+            )
+        if not 1 <= port <= 65535:
+            raise SystemExit(
+                f"Invalid FACE_PORT={raw!r}: must be an integer 1-65535"
+            )
+        return port
+
     # Debug mode (reloader + debugger) must never be on by default: enable
     # explicitly with FLASK_DEBUG=1 for local development only.
     app.run(
-        host=os.environ.get("FACE_HOST", "127.0.0.1"),
-        port=int(os.environ.get("FACE_PORT", "5004")),
+        host=os.environ.get("FACE_HOST") or "127.0.0.1",
+        port=face_port(),
         debug=os.environ.get("FLASK_DEBUG") == "1",
     )
