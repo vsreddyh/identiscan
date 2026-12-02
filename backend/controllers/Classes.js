@@ -1,5 +1,5 @@
 const { classes, Batches, activeDates } = require("../Schema.js");
-const { startOfSchoolDay } = require("../schoolTime.js");
+const { startOfSchoolDay, startOfNextSchoolDay } = require("../schoolTime.js");
 
 const getClass = async (req, res) => {
   try {
@@ -109,7 +109,12 @@ const activateToday = async (req, res) => {
     const { classId, batchId } = req.body;
     // School wall clock, not server-local, so the stored date matches what
     // checkRoll/compare look up even when the server is in another zone.
-    const today = startOfSchoolDay(); // Normalize the date to school midnight
+    // Both bounds come from one timestamp so they can never straddle a
+    // midnight; the end is the next school midnight, not +24h, which is
+    // wrong on DST transitions (23h/25h school days).
+    const requestTime = new Date();
+    const today = startOfSchoolDay(requestTime); // Normalize the date to school midnight
+    const tomorrow = startOfNextSchoolDay(requestTime);
     let newActiveDates = [];
 
     if (!batchId) {
@@ -133,7 +138,7 @@ const activateToday = async (req, res) => {
       await activeDates.deleteMany({
         date: {
           $gte: today,
-          $lt: new Date(today.getTime() + 24 * 60 * 60 * 1000),
+          $lt: tomorrow,
         },
       });
     } else if (!classId) {
@@ -154,7 +159,7 @@ const activateToday = async (req, res) => {
       await activeDates.deleteMany({
         date: {
           $gte: today,
-          $lt: new Date(today.getTime() + 24 * 60 * 60 * 1000),
+          $lt: tomorrow,
         },
         batch: batch._id,
       });
@@ -177,7 +182,7 @@ const activateToday = async (req, res) => {
       await activeDates.deleteMany({
         date: {
           $gte: today,
-          $lt: new Date(today.getTime() + 24 * 60 * 60 * 1000),
+          $lt: tomorrow,
         },
         batch: batch._id,
         class: classId,
