@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import AddStudentModal from "../components/AddStudentModal";
 import axios from "axios";
 import { useNavigate } from "react-router";
@@ -129,7 +129,7 @@ const Dashboard = () => {
     setNextRowStart((prevCount) => prevCount + 10);
   };
 
-  const handleAddStudent = (newStudent) => {
+  const handleAddStudent = () => {
     // Refresh the student list after adding a new student
     fetchStudents();
   };

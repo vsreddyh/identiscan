@@ -2,10 +2,7 @@ const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
 const MONGODB_URI = process.env.MONGODB_URI || process.env.url;
 mongoose
-  .connect(MONGODB_URI, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-  })
+  .connect(MONGODB_URI)
   .then(() => {
     console.log("Connected to MongoDB successfully!");
   })
@@ -107,7 +104,7 @@ async function deleteStudentPhotos(studentIds) {
   );
 }
 
-batchSchema.pre("deleteOne", { document: true, query: false }, async function (next) {
+batchSchema.pre("deleteOne", { document: true, query: false }, async function () {
   try {
     const batchId = this._id; // Access the current batch's ID
 
@@ -141,11 +138,9 @@ batchSchema.pre("deleteOne", { document: true, query: false }, async function (n
     console.log(
       `Batch ${batchId} deleted, along with associated classes and students.`
     );
-
-    next(); // Proceed with deleting the batch
   } catch (err) {
     console.error("Error while deleting associated classes and students:", err);
-    next(err); // Pass the error to the next middleware
+    throw err;
   }
 });
 
@@ -158,7 +153,7 @@ const classSchema = new mongoose.Schema(
   { versionKey: false },
 );
 
-classSchema.pre("deleteOne", { document: true, query: false }, async function (next) {
+classSchema.pre("deleteOne", { document: true, query: false }, async function () {
   try {
     const classId = this._id; // The id of the class being deleted
 
@@ -184,11 +179,9 @@ classSchema.pre("deleteOne", { document: true, query: false }, async function (n
     console.log(
       `Class ${classId} deleted, along with associated students, records, and active dates.`
     );
-
-    next(); // Proceed with the deletion
   } catch (error) {
     console.error("Error while deleting associated data:", error);
-    next(error); // Pass the error to the next middleware or handler
+    throw error;
   }
 });
 

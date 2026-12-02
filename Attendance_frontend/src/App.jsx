@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import axios from "axios";
 import "./App.css";
 import FormData from "form-data";
@@ -53,11 +53,10 @@ const VirtualKeyboard = ({ onKeyPress, onDelete }) => {
 const App = () => {
   const [rollNumber, setRollNumber] = useState("");
   const [capturedImage, setCapturedImage] = useState(null);
-  const [cameraError, setCameraError] = useState(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [step, setStep] = useState("enter-roll");
   const [stream, setStream] = useState(null);
-  const [countdown, setCountdown] = useState(null);
+  const [, setCountdown] = useState(null);
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const timeoutRef = useRef(null);
@@ -165,7 +164,7 @@ const App = () => {
         setErrorMessage("Timeout");
         setStep("enter-roll");
       });
-    } catch (err) {
+    } catch {
       setErrorMessage("Could not access camera. Please check permissions.");
       setStep("enter-roll");
     }

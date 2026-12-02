@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router";
 import {
@@ -190,7 +190,7 @@ const ManageAdmins = () => {
         `${import.meta.env.VITE_SERVER}/admin/updateAdmin/${selectedAdmin._id}`,
         { password: formData.newPassword },
       )
-      .then((response) => {
+      .then(() => {
         console.log("success");
       })
       .catch((error) => {
@@ -232,7 +232,7 @@ const ManageAdmins = () => {
     </div>
   );
 
-  const renderPasswordRequirements = (password, fieldName) => {
+  const renderPasswordRequirements = (password) => {
     const checks = validatePassword(password);
     return (
       <div className="mt-2 space-y-1">
@@ -346,7 +346,7 @@ const ManageAdmins = () => {
             <div className="space-y-4">
               {renderFormField("Username", "username")}
               {renderFormField("Password", "password", "password")}
-              {renderPasswordRequirements(formData.password, "password")}
+              {renderPasswordRequirements(formData.password)}
               {renderFormField(
                 "Confirm Password",
                 "confirmPassword",
@@ -358,7 +358,7 @@ const ManageAdmins = () => {
           {modalMode === "changePassword" && (
             <div className="space-y-4">
               {renderFormField("New Password", "newPassword", "password")}
-              {renderPasswordRequirements(formData.newPassword, "newPassword")}
+              {renderPasswordRequirements(formData.newPassword)}
               {renderFormField(
                 "Confirm New Password",
                 "confirmNewPassword",
@@ -369,7 +369,7 @@ const ManageAdmins = () => {
 
           {modalMode === "delete" && (
             <p className="text-gray-600">
-              Are you sure you want to delete "{selectedAdmin?.username}"? This
+              Are you sure you want to delete &quot;{selectedAdmin?.username}&quot;? This
               action cannot be undone.
             </p>
           )}
