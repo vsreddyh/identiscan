@@ -1,14 +1,9 @@
 const mongoose = require("mongoose");
 const ObjectId = mongoose.Types.ObjectId;
-const MONGODB_URI = process.env.MONGODB_URI || process.env.url;
-mongoose
-  .connect(MONGODB_URI)
-  .then(() => {
-    console.log("Connected to MongoDB successfully!");
-  })
-  .catch((err) => {
-    console.error("MongoDB connection error:", err.message);
-  });
+
+// No connect() here: backend/index.js owns the single connection and every
+// consumer loads through it, so importing this module (models, hooks,
+// buckets) never opens a connection as a side effect.
 
 const studentSchema = new mongoose.Schema(
   {

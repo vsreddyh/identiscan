@@ -80,4 +80,12 @@ def compare_faces():
 
 
 if __name__ == "__main__":
-    app.run(port=5004, debug=True)
+    import os
+
+    # Debug mode (reloader + debugger) must never be on by default: enable
+    # explicitly with FLASK_DEBUG=1 for local development only.
+    app.run(
+        host=os.environ.get("FACE_HOST", "127.0.0.1"),
+        port=int(os.environ.get("FACE_PORT", "5004")),
+        debug=os.environ.get("FLASK_DEBUG") == "1",
+    )

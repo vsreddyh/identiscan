@@ -8,12 +8,19 @@ const {
 const mongoose = require("mongoose");
 const moment = require("moment"); // To handle date calculations, if needed for active days
 const { detectImage } = require("../validateImage.js");
-let bucket;
-mongoose.connection.once("open", () => {
-  bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
+
+// Resolve the GridFS bucket from the live connection on every use: a
+// module-level handle pinned at first connect goes stale on reconnect,
+// and requests before the connection opens would throw TypeError.
+function getBucket() {
+  const db = mongoose.connection.db;
+  if (!db) {
+    return null;
+  }
+  return new mongoose.mongo.GridFSBucket(db, {
     bucketName: "photos",
   });
-});
+}
 
 const getStudents = async (req, res) => {
   try {
@@ -107,6 +114,11 @@ const addStudent = async (req, res) => {
 
   let uploadedFileId = null;
 
+  const bucket = getBucket();
+  if (!bucket) {
+    return res.status(503).json({ message: "Photo storage unavailable" });
+  }
+
   try {
     // Create a unique filename using rollNumber and timestamp
     const filename = `${rollNumber}-${Date.now()}`;
@@ -171,6 +183,11 @@ const getStudentPhoto = async (req, res) => {
       return res.status(400).json({ message: "Invalid photo id" });
     }
     const photoId = new mongoose.Types.ObjectId(req.params.photoId);
+
+    const bucket = getBucket();
+    if (!bucket) {
+      return res.status(503).json({ message: "Photo storage unavailable" });
+    }
 
     // Look the file up first: opening a download stream for a missing id
     // leaves an errored stream with no listener, which throws.
