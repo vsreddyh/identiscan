@@ -83,6 +83,9 @@ Notes:
   the students' GridFS photos; deleting a class cascades to its students,
   records, active dates, and photos (Mongoose `pre("deleteOne")` hooks in
   `backend/Schema.js`). There is no endpoint to delete an individual student.
+- Photo uploads are capped at 10MB (larger files are rejected with 413) and
+  must be JPEG, PNG, GIF, or WebP by content sniffing, not just file
+  extension (`backend/validateImage.js`).
 
 ## Face model
 

@@ -12,7 +12,15 @@ const fileUpload = require("express-fileupload");
 const app = express();
 const PORT = process.env.PORT || 5003;
 const MONGODB_URI = process.env.MONGODB_URI || process.env.url;
-app.use(fileUpload());
+// Cap uploads: without limits the middleware buffers whole files in memory,
+// so one large upload can exhaust the server. 10MB comfortably fits phone
+// photos; larger files are rejected with 413 before buffering completes.
+app.use(
+  fileUpload({
+    limits: { fileSize: 10 * 1024 * 1024 },
+    abortOnLimit: true,
+  }),
+);
 // MongoDB Connection
 mongoose
   .connect(MONGODB_URI)

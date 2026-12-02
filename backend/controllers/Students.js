@@ -7,6 +7,7 @@ const {
 } = require("../Schema.js");
 const mongoose = require("mongoose");
 const moment = require("moment"); // To handle date calculations, if needed for active days
+const { detectImage } = require("../validateImage.js");
 let bucket;
 mongoose.connection.once("open", () => {
   bucket = new mongoose.mongo.GridFSBucket(mongoose.connection.db, {
@@ -84,6 +85,16 @@ const addStudent = async (req, res) => {
     });
   }
 
+  // Never trust the client-supplied MIME type: accept only buffers whose
+  // magic bytes match a supported image format, and store the detected
+  // type so downloads are served as the image they really are.
+  const detectedMime = detectImage(req.files.photo.data);
+  if (!detectedMime) {
+    return res.status(400).json({
+      message: "Photo must be a JPEG, PNG, GIF, or WebP image",
+    });
+  }
+
   let uploadedFileId = null;
 
   try {
@@ -92,7 +103,7 @@ const addStudent = async (req, res) => {
 
     // Create upload stream
     const uploadStream = bucket.openUploadStream(filename, {
-      contentType: req.files.photo.mimetype,
+      contentType: detectedMime,
     });
 
     // Get the file id
@@ -148,16 +159,25 @@ const getStudentPhoto = async (req, res) => {
   try {
     const photoId = new mongoose.Types.ObjectId(req.params.photoId);
 
-    // Create download stream
-    const downloadStream = bucket.openDownloadStream(photoId);
-
-    // Set proper content type header
+    // Look the file up first: opening a download stream for a missing id
+    // leaves an errored stream with no listener, which throws.
     const file = await bucket.find({ _id: photoId }).next();
     if (!file) {
       return res.status(404).json({ message: "Photo not found" });
     }
 
-    res.set("Content-Type", file.contentType);
+    // Create download stream
+    const downloadStream = bucket.openDownloadStream(photoId);
+
+    // Set proper content type header. Only serve stored image types as
+    // images: rows written before upload validation could carry an
+    // attacker-supplied content type.
+    const contentType =
+      typeof file.contentType === "string" &&
+      file.contentType.startsWith("image/")
+        ? file.contentType
+        : "application/octet-stream";
+    res.set("Content-Type", contentType);
 
     // Pipe the file to response
     downloadStream.pipe(res);

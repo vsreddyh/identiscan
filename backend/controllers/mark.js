@@ -3,6 +3,7 @@ const axios = require("axios");
 const mongoose = require("mongoose");
 const FormData = require("form-data");
 const { schoolHour, startOfSchoolDay } = require("../schoolTime.js");
+const { detectImage } = require("../validateImage.js");
 
 const FACE_API_URL = process.env.FACE_API_URL || "http://localhost:5004";
 
@@ -57,6 +58,14 @@ const compareStudentPhoto = async (req, res) => {
     if (!rollNumber || !image1) {
       return res.status(400).json({
         message: "Roll number and photo are required",
+      });
+    }
+
+    // The kiosk capture must be a real image too: garbage forwarded to the
+    // face service burns CPU and can never match.
+    if (!detectImage(image1.data)) {
+      return res.status(400).json({
+        message: "Photo must be a JPEG, PNG, GIF, or WebP image",
       });
     }
 
