@@ -58,6 +58,10 @@ Notes:
 - Inter-service URLs default to localhost. Set `BACKEND_URL` (default
   `http://localhost:5003`) and `FACE_API_URL` (default `http://localhost:5004`)
   for non-local deploys.
+- The 12:00 check-in/out rule and day boundaries run on the school wall
+  clock, not server-local time. Set `SCHOOL_TZ` (default `Asia/Kolkata`) if
+  the school is in another timezone; all readers and writers share it, so
+  change it only when no active dates are in flight for the day.
 - Auth: passwords are hashed with bcrypt and `express-session` is configured
   with a MongoDB store, but **no route enforces the session yet**. Every
   admin/batch/class/student/compare route is public, `cors()` is not configured

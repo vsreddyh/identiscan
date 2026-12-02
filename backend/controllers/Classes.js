@@ -1,4 +1,5 @@
 const { classes, Batches, activeDates } = require("../Schema.js");
+const { startOfSchoolDay } = require("../schoolTime.js");
 
 const getClass = async (req, res) => {
   try {
@@ -106,8 +107,9 @@ const deleteClass = async (req, res) => {
 const activateToday = async (req, res) => {
   try {
     const { classId, batchId } = req.body;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0); // Normalize the date to midnight
+    // School wall clock, not server-local, so the stored date matches what
+    // checkRoll/compare look up even when the server is in another zone.
+    const today = startOfSchoolDay(); // Normalize the date to school midnight
     let newActiveDates = [];
 
     if (!batchId) {
