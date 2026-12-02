@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import axios from "axios";
 import "./App.css";
-import FormData from "form-data";
 
 const VirtualKeyboard = ({ onKeyPress, onDelete }) => {
   const [keyWidth, setKeyWidth] = useState(32);
@@ -56,10 +55,11 @@ const App = () => {
   const [errorMessage, setErrorMessage] = useState("");
   const [step, setStep] = useState("enter-roll");
   const [stream, setStream] = useState(null);
-  const [, setCountdown] = useState(null);
+  const [countdown, setCountdown] = useState(null);
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
-  const timeoutRef = useRef(null);
+  const countdownEndRef = useRef(null);
+  const successTimeoutRef = useRef(null);
   // Handle physical keyboard input
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -92,32 +92,43 @@ const App = () => {
       if (stream) {
         stream.getTracks().forEach((track) => track.stop());
       }
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current);
+      if (successTimeoutRef.current) {
+        clearTimeout(successTimeoutRef.current);
       }
     };
   }, [stream]);
 
-  const startCountdown = (seconds, onComplete) => {
-    // Clear any existing timeout
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-    }
-
-    setCountdown(seconds);
-    const timer = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          onComplete();
-          return null;
-        }
-        return prev - 1;
-      });
-    }, 3000);
-    return timer;
+  const clearCountdown = () => {
+    countdownEndRef.current = null;
+    setCountdown(null);
   };
+
+  const startCountdown = (seconds, onComplete) => {
+    setCountdown(seconds);
+    countdownEndRef.current = onComplete;
+  };
+
+  // Drive the countdown with chained 1s timeouts so there is exactly one
+  // pending timer at a time. Leaving the step (capture/submit/cancel) or
+  // unmounting clears it via clearCountdown or the effect cleanup, so a
+  // stale timeout can never clobber later state with a late "Timeout".
+  useEffect(() => {
+    if (countdown === null) {
+      return undefined;
+    }
+    if (countdown <= 0) {
+      const onComplete = countdownEndRef.current;
+      countdownEndRef.current = null;
+      if (onComplete) {
+        onComplete();
+      }
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      setCountdown((prev) => (prev === null ? null : prev - 1));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [countdown]);
 
   const handleKeyPress = (key) => {
     setRollNumber((prev) => prev + key);
@@ -202,24 +213,19 @@ const App = () => {
   };
 
   const submitAttendance = () => {
-    if (timeoutRef.current) {
-      clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-    }
+    clearCountdown();
 
+    // Native browser FormData. No manual Content-Type header: axios lets
+    // the browser set multipart/form-data with its boundary automatically.
     const formData = new FormData();
     formData.append("rollNumber", rollNumber);
-    formData.append("photo", capturedImage);
+    formData.append("photo", capturedImage, "capture.jpg");
 
     axios
-      .post(`${import.meta.env.VITE_SERVER}/admin/compare`, formData, {
-        headers: {
-          "Content-Type": "multipart/form-data",
-        },
-      })
+      .post(`${import.meta.env.VITE_SERVER}/admin/compare`, formData)
       .then(() => {
         setStep("success");
-        timeoutRef.current = setTimeout(() => {
+        successTimeoutRef.current = setTimeout(() => {
           setStep("enter-roll");
           setCapturedImage(null);
           setRollNumber("");
@@ -267,12 +273,18 @@ const App = () => {
       {step === "camera" && (
         <div className="camera-container">
           <video ref={videoRef} autoPlay playsInline className="camera-video" />
+          {countdown !== null && (
+            <div className="countdown-message">
+              Auto-cancel in {countdown}s
+            </div>
+          )}
           <div className="button-container">
             <button onClick={capturePhoto} className="capture-button">
               Capture Photo
             </button>
             <button
               onClick={() => {
+                clearCountdown();
                 if (stream) {
                   stream.getTracks().forEach((track) => track.stop());
                 }
@@ -294,16 +306,18 @@ const App = () => {
             className="preview-image"
             style={{ maxWidth: "100%", maxHeight: "60vh" }}
           />
+          {countdown !== null && (
+            <div className="countdown-message">
+              Auto-cancel in {countdown}s
+            </div>
+          )}
           <div className="button-container">
             <button onClick={submitAttendance} className="submit-button">
               Submit
             </button>
             <button
               onClick={() => {
-                if (timeoutRef.current) {
-                  clearTimeout(timeoutRef.current);
-                  timeoutRef.current = null;
-                }
+                clearCountdown();
                 setCapturedImage(null);
                 setStep("enter-roll");
               }}
