@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router";
 import {
@@ -155,7 +155,7 @@ const ManageClasses = () => {
 
           {modalMode === "delete" && (
             <p className="text-gray-600">
-              Are you sure you want to delete "{selectedClass.name}" from{" "}
+              Are you sure you want to delete &quot;{selectedClass.name}&quot; from{" "}
               {selectedBatch.name}?
               <br />
               This action cannot be undone.

@@ -11,7 +11,7 @@ batches/classes/students and view attendance percentages.
 |---|---|---|
 | Express API | `backend/` | `5003` (`PORT`) |
 | Flask face service | `flaskapp/face_recog_api.py` | `5004` |
-| Attendance frontend (React 18 + Vite) | `Attendance_frontend/` | `VITE_SERVER` → backend URL |
+| Attendance frontend (React 19 + Vite) | `Attendance_frontend/` | `VITE_SERVER` → backend URL |
 | Admin frontend (React 19 + Vite) | `Admin_frontend/` | same backend |
 | Linux touchscreen app (Electron) | `my-electron-app/` | wraps Attendance frontend |
 
@@ -32,7 +32,7 @@ Rule (`backend/controllers/mark.js`):
 
 ## Prerequisites
 
-- Node 18+, Python 3.10+, MongoDB (local or Atlas)
+- Node 20.19+ (22.12+ recommended), Python 3.12+, MongoDB (local or Atlas)
 - Python face stack: `pip install -r flaskapp/requirements.txt`
   (`face-recognition`, dlib — needs CMake + a C++ compiler to build)
 

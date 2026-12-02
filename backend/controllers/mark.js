@@ -208,7 +208,7 @@ const compareStudentPhoto = async (req, res) => {
             percentage: ((student.noOfPresentDays + 1) / totalActiveDays) * 100,
           },
         },
-        { new: true },
+        { returnDocument: "after" },
       );
 
       return res.json({
