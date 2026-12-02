@@ -194,10 +194,18 @@ const getStudentInfo = async (req, res) => {
 
     // Get batch info
     const batchOfStudent = await Batches.findOne({ _id: student.batch });
+    if (!batchOfStudent) {
+      return res.status(404).json({ message: "Batch not found for student" });
+    }
     const classOfStudent = await classes.findOne({ _id: student.class });
-    // Get total active days for the batch
+    if (!classOfStudent) {
+      return res.status(404).json({ message: "Class not found for student" });
+    }
+    // Get total active days for the batch+class, using the same denominator
+    // the checkout path uses when it computes the stored percentage.
     const totalDays = await activeDates.countDocuments({
       batch: student.batch,
+      class: student.class,
       year: batchOfStudent.year,
     });
 

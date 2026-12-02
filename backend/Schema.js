@@ -44,6 +44,10 @@ const recordSchema = new mongoose.Schema(
   { versionKey: false },
 );
 
+// One check-in record per student per day: the find-then-save in compare()
+// races under simultaneous scans, so the index is the backstop.
+recordSchema.index({ student: 1, date: 1 }, { unique: true });
+
 const dateSchema = new mongoose.Schema(
   {
     date: Date,

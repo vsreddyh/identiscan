@@ -18,7 +18,7 @@ const getAdmin = async (req, res) => {
 
 const createAdmin = async (req, res) => {
   if (!req.body.username || !req.body.password) {
-    return res.status(500).json({
+    return res.status(400).json({
       message: "username and password are required to create an admin",
     });
   }
@@ -43,12 +43,17 @@ const createAdmin = async (req, res) => {
 
 const updateAdmin = async (req, res) => {
   try {
+    if (!req.body.password) {
+      return res.status(400).json({
+        message: "password is required to update an admin",
+      });
+    }
     const hash = await bcrypt.hash(req.body.password, 10);
     const adminToUpdate = await admins.findById(req.params.id);
     if (!adminToUpdate) {
       return res.status(504).send("unable to find admin by given id");
     }
-    adminToUpdate.password = hash || adminToUpdate.password;
+    adminToUpdate.password = hash;
     const updatedAdmin = await adminToUpdate.save();
     res.status(200).json(1);
   } catch (error) {
