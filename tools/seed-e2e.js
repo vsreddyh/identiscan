@@ -1,10 +1,10 @@
 // Seed script for full-stack E2E measurement (uses the backend's own modules).
-// Usage:
-//   1. Start in-memory mongo (needs mongodb-memory-server on PATH):
-//        node -e "const {MongoMemoryServer}=require('mongodb-memory-server'); \
-//          MongoMemoryServer.create().then(async m=>{console.log(m.getUri()); await new Promise(()=>{});});"
-//      …note the printed mongodb://127.0.0.1:PORT/ URI.
-//   2. Seed it: MONGODB_URI=<uri> node tools/seed-e2e.js <photo.jpg>
+// Requires backend deps: (cd backend && npm install)
+// Requires a running MongoDB; easiest is a scratch memory server (no repo changes):
+//   mkdir -p /tmp/mongo-mem && npm init -y --prefix /tmp/mongo-mem >/dev/null
+//   npm install --prefix /tmp/mongo-mem mongodb-memory-server mongoose
+//   NODE_PATH=/tmp/mongo-mem/node_modules node -e "const{MongoMemoryServer}=require('mongodb-memory-server');MongoMemoryServer.create().then(m=>{console.log(m.getUri());setInterval(()=>{},1<<30);});"
+// Usage: MONGODB_URI=<uri> node tools/seed-e2e.js <photo.jpg>
 // Creates batch 2026 / class A / student TEST01 with GridFS photo + today's activeDate.
 const fs = require("fs");
 const path = require("path");

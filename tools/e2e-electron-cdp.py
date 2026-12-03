@@ -21,6 +21,10 @@ ELECTRON_BIN = str(ROOT / "my-electron-app" / "node_modules" / "electron" / "dis
 EAPP_DIR = os.environ.get("EAPP_DIR", "/tmp/opencode/eapp")  # instrumented copy, see tools/PERF_REPORT.md section 5
 if not Path(EAPP_DIR, "main.js").is_file():
     sys.exit(f"instrumented Electron copy missing at {EAPP_DIR}: build it first, see tools/PERF_REPORT.md section 5 (cp tools/eapp-perf-main.js ...)")
+if not Path(ELECTRON_BIN).is_file():
+    sys.exit(f"missing Electron binary at {ELECTRON_BIN}: run (cd my-electron-app && npm install) first, see tools/PERF_REPORT.md section 5")
+if not Path(EAPP_DIR, "main.js").is_file():
+    sys.exit(f"instrumented Electron copy missing at {EAPP_DIR}: build it first, see tools/PERF_REPORT.md section 5 (cp tools/eapp-perf-main.js ...)")
 ENV = dict(os.environ, DISPLAY=":99", LC_ALL="en_IN.utf8", LANG="en_IN.utf8")
 ENV.pop("ELECTRON_RUN_AS_NODE", None)
 ENV.pop("ELECTRON_OZONE_PLATFORM_HINT", None)

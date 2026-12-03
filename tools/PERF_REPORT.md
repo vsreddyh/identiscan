@@ -139,18 +139,22 @@ Every command below runs from the **repo root** (re-`cd` there if you wandered):
 
 ```bash
 # prerequisites (Arch): sudo pacman -S xorg-server-xvfb vulkan-swrast xdotool tesseract tesseract-data-eng
+# plus: nodejs+npm, system chromium, cargo via rustup (https://rustup.rs)
 Xvfb :99 -screen 0 1280x800x24 &
-(cd Attendance_frontend && VITE_SERVER=http://localhost:5003 npm run build)
+(cd Attendance_frontend && npm install --no-audit --no-fund && VITE_SERVER=http://localhost:5003 npm run build)
+(cd my-electron-app && npm install --no-audit --no-fund)   # Electron runtime the harnesses launch
 (cd rune-attendance-app && cargo build --release)
+(cd backend && npm install --no-audit --no-fund)           # API deps (mongoose etc.)
 
 # instrumented Electron copy (needs my-electron-app/node_modules installed):
 # measure-windowed.py electron and e2e-electron-cdp.py run here (cwd=EAPP_DIR),
 # so build it BEFORE any Electron windowed/CDP step (Rune steps don't need it).
-rm -rf /tmp/opencode/eapp && mkdir -p /tmp/opencode/eapp
-cp tools/eapp-perf-main.js /tmp/opencode/eapp/main.js
-cp my-electron-app/package.json /tmp/opencode/eapp/
-cp -r my-electron-app/dist /tmp/opencode/eapp/dist
-ln -s "$PWD/my-electron-app/node_modules" /tmp/opencode/eapp/node_modules
+EAPP_DIR="${EAPP_DIR:-/tmp/opencode/eapp}"
+rm -rf "$EAPP_DIR" && mkdir -p "$EAPP_DIR"
+cp tools/eapp-perf-main.js "$EAPP_DIR/main.js"
+cp my-electron-app/package.json "$EAPP_DIR/"
+cp -r my-electron-app/dist "$EAPP_DIR/dist"
+ln -s "$PWD/my-electron-app/node_modules" "$EAPP_DIR/node_modules"
 
 # headless (no display needed)
 python3 tools/perf-compare.py --runs 5
@@ -159,8 +163,14 @@ python3 tools/perf-compare.py --runs 5
 python3 tools/measure-windowed.py electron
 python3 tools/measure-windowed.py rune
 
-# full stack (needs backend deps + camera; ~10 min first time for the dlib build)
-# 1. in-memory mongo (see tools/seed-e2e.js header for the one-liner), e.g. URI=mongodb://127.0.0.1:PORT/
+# full stack (needs backend deps + camera; ~10 min first time for the dlib build).
+# Memory mongo lives in a scratch dir (no repo changes):
+#   mkdir -p /tmp/mongo-mem && npm init -y --prefix /tmp/mongo-mem >/dev/null
+#   npm install --prefix /tmp/mongo-mem mongodb-memory-server mongoose
+# 1. start it and note the URI:
+#      NODE_PATH=/tmp/mongo-mem/node_modules node -e \
+#        "const{MongoMemoryServer}=require('mongodb-memory-server');MongoMemoryServer.create().then(m=>{console.log(m.getUri());setInterval(()=>{},1<<30);})"
+#    e.g. URI=mongodb://127.0.0.1:PORT/
 # 2. seed: MONGODB_URI=<uri> node tools/seed-e2e.js <photo>
 # 3. face service on :5004, node backend on :5003 (MONGODB_URI has no
 #    default in backend/index.js — the backend will not connect without it):

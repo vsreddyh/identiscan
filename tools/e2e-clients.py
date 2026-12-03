@@ -20,7 +20,7 @@ ELECTRON_BIN = str(ROOT / "my-electron-app" / "node_modules" / "electron" / "dis
 EAPP_DIR = os.environ.get("EAPP_DIR", "/tmp/opencode/eapp")  # instrumented copy, see tools/PERF_REPORT.md section 5
 OUTDIR = Path(os.environ.get("PERF_OUTDIR", "/tmp/opencode"))
 OUTDIR.mkdir(parents=True, exist_ok=True)
-_faceenv = OUTDIR / "faceenv" / "bin" / "python"
+_faceenv = Path("/tmp/opencode/faceenv/bin/python")
 VENV_PY = os.environ.get("PERF_PY", str(_faceenv) if _faceenv.exists() else sys.executable)
 try:
     subprocess.run([VENV_PY, "-c", "import mss, PIL, numpy"],
@@ -28,6 +28,12 @@ try:
 except Exception:
     sys.exit(f"screenshot helper python ({VENV_PY}) needs mss, pillow, numpy: "
              "pip install mss pillow numpy, or set PERF_PY to a python that has them")
+import shutil
+def need_exe(path, hint):
+    if not Path(path).is_file():
+        sys.exit(f"missing executable: {path} ({hint})")
+need_exe(RUNE_BIN if APP == "rune" else ELECTRON_BIN,
+         "build it first, see tools/PERF_REPORT.md section 5")
 ENV = dict(os.environ, DISPLAY=":99", LC_ALL="en_IN.utf8", LANG="en_IN.utf8",
            WINIT_UNIX_BACKEND="x11", WAYLAND_DISPLAY="")
 ENV.pop("ELECTRON_RUN_AS_NODE", None)

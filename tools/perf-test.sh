@@ -5,7 +5,7 @@
 set -euo pipefail
 RUNS_N=5
 if [ "${1:-}" = "--runs" ]; then RUNS_N="${2:-5}"; fi
-case "$RUNS_N" in ''|*[!0-9]*) echo "error: --runs needs a positive integer" >&2; exit 2;; esac
+case "$RUNS_N" in ''|*[!0-9]*|0) echo "error: --runs needs a positive integer (>= 1)" >&2; exit 2;; esac
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 

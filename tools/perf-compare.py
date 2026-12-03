@@ -106,11 +106,20 @@ def main():
     ap.add_argument("--runs", type=int, default=5)
     ap.add_argument("--out", default="tools/perf-compare.json")
     args = ap.parse_args()
+    if args.runs < 1:
+        ap.error("--runs needs a positive integer")
 
+    import shutil
+    if not shutil.which("chromium"):
+        sys.exit("missing executable: chromium (install it, see tools/PERF_REPORT.md section 5 prerequisites)")
     dist = ROOT / "my-electron-app" / "dist"
+    if not (dist / "index.html").is_file():
+        sys.exit("missing Vite bundle: run (cd Attendance_frontend && VITE_SERVER=... npm run build) first, see tools/PERF_REPORT.md section 5")
     assets = dist / "assets"
     js_files = sorted(assets.glob("*.js")) if assets.is_dir() else []
     rune_bin = ROOT / "rune-attendance-app" / "target" / "release" / "identiscan-rune"
+    if not rune_bin.is_file():
+        sys.exit("missing Rune binary: run (cd rune-attendance-app && cargo build --release) first, see tools/PERF_REPORT.md section 5")
     results: dict = {"env": {}, "disk": {}, "render": {}, "protocol": {}}
     # Headless screenshots land here; create it — a fresh /tmp has no opencode dir
     # and without this both Chromium --screenshot and Rune --snap silently

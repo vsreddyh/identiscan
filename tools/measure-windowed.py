@@ -19,6 +19,12 @@ if len(sys.argv) != 2 or sys.argv[1] not in ("electron", "rune"):
 APP = sys.argv[1]
 if APP == "electron" and not Path(EAPP_DIR, "main.js").is_file():
     sys.exit(f"instrumented Electron copy missing at {EAPP_DIR}: build it first, see tools/PERF_REPORT.md section 5 (cp tools/eapp-perf-main.js ...)")
+import shutil
+def need_exe(path, hint):
+    if not (Path(path).is_file() if "/" in path else shutil.which(path)):
+        sys.exit(f"missing executable: {path} ({hint})")
+need_exe(ELECTRON_BIN if APP == "electron" else RUNE_BIN,
+         "build it first, see tools/PERF_REPORT.md section 5")
 ENV = dict(os.environ, DISPLAY=":99", LC_ALL="en_IN.utf8", LANG="en_IN.utf8")
 ENV.pop("ELECTRON_RUN_AS_NODE", None)
 ENV.pop("ELECTRON_OZONE_PLATFORM_HINT", None)
