@@ -143,6 +143,15 @@ Xvfb :99 -screen 0 1280x800x24 &
 (cd Attendance_frontend && VITE_SERVER=http://localhost:5003 npm run build)
 (cd rune-attendance-app && cargo build --release)
 
+# instrumented Electron copy (needs my-electron-app/node_modules installed):
+# measure-windowed.py electron and e2e-electron-cdp.py run here (cwd=EAPP_DIR),
+# so build it BEFORE any Electron windowed/CDP step (Rune steps don't need it).
+rm -rf /tmp/opencode/eapp && mkdir -p /tmp/opencode/eapp
+cp tools/eapp-perf-main.js /tmp/opencode/eapp/main.js
+cp my-electron-app/package.json /tmp/opencode/eapp/
+cp -r my-electron-app/dist /tmp/opencode/eapp/dist
+ln -s "$PWD/my-electron-app/node_modules" /tmp/opencode/eapp/node_modules
+
 # headless (no display needed)
 python3 tools/perf-compare.py --runs 5
 
@@ -161,18 +170,10 @@ python3 tools/e2e-clients.py rune        # xdotool-driven, real V4L2 camera
 python3 tools/e2e-electron-cdp.py        # CDP-driven; add --fake-camera if no /dev/video0
 ```
 
-The instrumented Electron copy is built from the checked-in
-`tools/eapp-perf-main.js` (`title`/`show`-on-`ready-to-show` plus
-`console.error('[PERF] …')` markers for the §1 in-app rows) — run from the
-repo root:
-
-```bash
-rm -rf /tmp/opencode/eapp && mkdir -p /tmp/opencode/eapp
-cp tools/eapp-perf-main.js /tmp/opencode/eapp/main.js
-cp my-electron-app/package.json /tmp/opencode/eapp/
-cp -r my-electron-app/dist /tmp/opencode/eapp/dist
-ln -s "$PWD/my-electron-app/node_modules" /tmp/opencode/eapp/node_modules
-```
+The instrumented copy is built from the checked-in `tools/eapp-perf-main.js`
+(`title`/`show`-on-`ready-to-show` plus `console.error('[PERF] …')` markers for
+the §1 in-app rows). The stock app is untouched — the `dist/` rebuild with
+`VITE_SERVER` is the only repo-side build artifact change, and it is gitignored.
 
 The stock app is untouched — the `dist/` rebuild with `VITE_SERVER` is the
 only repo-side build artifact change, and it is gitignored.

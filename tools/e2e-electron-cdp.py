@@ -18,7 +18,9 @@ args = ap.parse_args()
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ELECTRON_BIN = str(ROOT / "my-electron-app" / "node_modules" / "electron" / "dist" / "electron")
-EAPP_DIR = "/tmp/opencode/eapp"  # instrumented copy (see tools/PERF_REPORT.md section 5)
+EAPP_DIR = os.environ.get("EAPP_DIR", "/tmp/opencode/eapp")  # instrumented copy, see tools/PERF_REPORT.md section 5
+if not Path(EAPP_DIR, "main.js").is_file():
+    sys.exit(f"instrumented Electron copy missing at {EAPP_DIR}: build it first, see tools/PERF_REPORT.md section 5 (cp tools/eapp-perf-main.js ...)")
 ENV = dict(os.environ, DISPLAY=":99", LC_ALL="en_IN.utf8", LANG="en_IN.utf8")
 ENV.pop("ELECTRON_RUN_AS_NODE", None)
 ENV.pop("ELECTRON_OZONE_PLATFORM_HINT", None)

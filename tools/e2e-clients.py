@@ -133,6 +133,8 @@ def launch():
         return subprocess.Popen(
             [RUNE_BIN],
             stdout=open(f"{TAG}.log", "w"), stderr=subprocess.STDOUT, env=ENV)
+    if not Path(EAPP_DIR, "main.js").is_file():
+        sys.exit(f"instrumented Electron copy missing at {EAPP_DIR}: build it first, see tools/PERF_REPORT.md section 5 (cp tools/eapp-perf-main.js ...)")
     return subprocess.Popen(
         [ELECTRON_BIN,
          ".", "--no-sandbox", "--ozone-platform=x11", "--user-data-dir=" + str(OUTDIR / "eprofile-e2e")],
