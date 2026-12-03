@@ -2,7 +2,7 @@
 """Windowed measurement under Xvfb (:99): startup, idle RSS/CPU, interaction.
 
 Usage:
-  measure-windowed.py electron   # instrumented /tmp/opencode/eapp
+  measure-windowed.py electron|rune   # electron needs the instrumented copy, see EAPP_DIR below
   measure-windowed.py rune       # release identiscan-rune
 Writes JSON to /tmp/opencode/windowed-<app>.json + screenshots.
 Requires: Xvfb on :99, xdotool, venv python with mss (for screenshots).
@@ -14,12 +14,17 @@ RUNE_BIN = str(ROOT / "rune-attendance-app" / "target" / "release" / "identiscan
 ELECTRON_BIN = str(ROOT / "my-electron-app" / "node_modules" / "electron" / "dist" / "electron")
 EAPP_DIR = "/tmp/opencode/eapp"  # instrumented copy (see tools/PERF_REPORT.md section 5)
 
-APP = sys.argv[1] if len(sys.argv) > 1 else "electron"
+if len(sys.argv) != 2 or sys.argv[1] not in ("electron", "rune"):
+    sys.exit("usage: measure-windowed.py electron|rune")
+APP = sys.argv[1]
 ENV = dict(os.environ, DISPLAY=":99", LC_ALL="en_IN.utf8", LANG="en_IN.utf8")
 ENV.pop("ELECTRON_RUN_AS_NODE", None)
 ENV.pop("ELECTRON_OZONE_PLATFORM_HINT", None)
-OUT = f"/tmp/opencode/windowed-{APP}.json"
-VENV_PY = "/tmp/opencode/faceenv/bin/python"
+OUTDIR = Path(os.environ.get("PERF_OUTDIR", "/tmp/opencode"))
+OUTDIR.mkdir(parents=True, exist_ok=True)
+OUT = str(OUTDIR / f"windowed-{APP}.json")
+_faceenv = Path("/tmp/opencode/faceenv/bin/python")
+VENV_PY = os.environ.get("PERF_PY", str(_faceenv) if _faceenv.exists() else sys.executable)
 
 def sh(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, timeout=kw.pop("timeout", 60), env={**ENV, **kw.pop("env", {})}, **kw)
@@ -72,8 +77,8 @@ sh(["pkill", "-f", "[i]dentiscan-rune"]) if APP == "rune" else None
 time.sleep(1)
 before = existing_ids(pat)
 if APP == "electron":
-    profile = os.environ.get("EPROFILE", "/tmp/opencode/eprofile-warm")
-    log = open("/tmp/opencode/electron-windowed-full.log", "w")
+    profile = os.environ.get("EPROFILE", str(OUTDIR / "eprofile-warm"))
+    log = open(str(OUTDIR / "electron-windowed-full.log"), "w")
     p = subprocess.Popen(
         [ELECTRON_BIN,
          ".", "--no-sandbox", "--ozone-platform=x11", f"--user-data-dir={profile}"],
@@ -81,7 +86,7 @@ if APP == "electron":
         env={k: v for k, v in ENV.items() if k != "ELECTRON_RUN_AS_NODE"})
     res["cmd"] = "electron . (instrumented copy)"
 else:
-    log = open("/tmp/opencode/rune-windowed-full.log", "w")
+    log = open(str(OUTDIR / "rune-windowed-full.log"), "w")
     renv = dict(ENV, WINIT_UNIX_BACKEND="x11", WAYLAND_DISPLAY="")
     p = subprocess.Popen(
         [RUNE_BIN],
@@ -94,7 +99,7 @@ wid, t_mapped = wait_window(pat, before, 30)
 res["spawn_to_mapped_s"] = round(time.time() - t_spawn, 3) if wid else None
 res["window_id"] = wid
 time.sleep(3)  # let first paint settle
-shot0 = f"/tmp/opencode/windowed-{APP}-start.png"
+shot0 = str(OUTDIR / f"windowed-{APP}-start.png")
 screenshot(shot0)
 res["screenshot_start"] = shot0 if os.path.exists(shot0) else None
 
@@ -129,7 +134,7 @@ if wid:
     res["phases"]["interact_10s"] = {"samples": inter, "rss_mean_kb": sum(r[1] for r in inter) / len(inter),
                                      "cpu_mean_pct": sum(r[2] for r in inter) / len(inter),
                                      "rss_max_kb": max(r[1] for r in inter)}
-    shot1 = f"/tmp/opencode/windowed-{APP}-interact.png"
+    shot1 = str(OUTDIR / f"windowed-{APP}-interact.png")
     screenshot(shot1)
     res["screenshot_interact"] = shot1 if os.path.exists(shot1) else None
 

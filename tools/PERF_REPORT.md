@@ -156,9 +156,17 @@ python3 tools/e2e-clients.py rune        # xdotool-driven, real V4L2 camera
 python3 tools/e2e-electron-cdp.py        # CDP-driven (add --use-fake-device-for-media-stream if no camera)
 ```
 
-The instrumented Electron copy (`/tmp/opencode/eapp`) is scratch: copy
-`my-electron-app/{main.js,package.json,dist}`, symlink `node_modules`, and add
-`title`/`show`-on-`ready-to-show` plus `console.error('[PERF] …')` markers to
-`main.js` (§1 in-app rows). The stock app is untouched — the `dist/` rebuild
-with `VITE_SERVER` is the only repo-side build artifact change, and it is
-gitignored.
+The instrumented Electron copy is built from the checked-in
+`tools/eapp-perf-main.js` (adds `title`/`show`-on-`ready-to-show` plus
+`console.error('[PERF] …')` markers for the §1 in-app rows):
+
+```bash
+rm -rf /tmp/opencode/eapp && mkdir -p /tmp/opencode/eapp
+cp tools/eapp-perf-main.js /tmp/opencode/eapp/main.js
+cp my-electron-app/package.json /tmp/opencode/eapp/
+cp -r my-electron-app/dist /tmp/opencode/eapp/dist
+ln -s $PWD/my-electron-app/node_modules /tmp/opencode/eapp/node_modules
+```
+
+The stock app is untouched — the `dist/` rebuild with `VITE_SERVER` is the
+only repo-side build artifact change, and it is gitignored.

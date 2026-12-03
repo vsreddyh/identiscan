@@ -6,17 +6,36 @@ times real checkRoll round trip) -> click blue button (Capture) -> wait stable
 (preview, times real V4L2 capture) -> click blue button (Submit) -> wait stable
 (result toast, times real dlib compare). States verified with tesseract OCR.
 
-Usage: e2e.py rune|electron
+Usage: e2e-clients.py rune|electron  (needs Xvfb :99, xdotool, tesseract;
+  screenshots need mss+PIL+numpy: PERF_PY env or a venv with them installed)
 """
 import os, re, subprocess, sys, time
+from pathlib import Path
+if len(sys.argv) != 2 or sys.argv[1] not in ("rune", "electron"):
+    sys.exit("usage: e2e-clients.py rune|electron")
 APP = sys.argv[1]
+ROOT = Path(__file__).resolve().parent.parent
+RUNE_BIN = str(ROOT / "rune-attendance-app" / "target" / "release" / "identiscan-rune")
+ELECTRON_BIN = str(ROOT / "my-electron-app" / "node_modules" / "electron" / "dist" / "electron")
+EAPP_DIR = os.environ.get("EAPP_DIR", "/tmp/opencode/eapp")  # instrumented copy, see tools/PERF_REPORT.md section 5
+OUTDIR = Path(os.environ.get("PERF_OUTDIR", "/tmp/opencode"))
+OUTDIR.mkdir(parents=True, exist_ok=True)
+_faceenv = OUTDIR / "faceenv" / "bin" / "python"
+VENV_PY = os.environ.get("PERF_PY", str(_faceenv) if _faceenv.exists() else sys.executable)
+try:
+    subprocess.run([VENV_PY, "-c", "import mss, PIL, numpy"],
+                   capture_output=True, check=True, timeout=60)
+except Exception:
+    sys.exit(f"screenshot helper python ({VENV_PY}) needs mss, pillow, numpy: "
+             "pip install mss pillow numpy, or set PERF_PY to a python that has them")
 ENV = dict(os.environ, DISPLAY=":99", LC_ALL="en_IN.utf8", LANG="en_IN.utf8",
            WINIT_UNIX_BACKEND="x11", WAYLAND_DISPLAY="")
 ENV.pop("ELECTRON_RUN_AS_NODE", None)
 ENV.pop("ELECTRON_OZONE_PLATFORM_HINT", None)
-VENV_PY = "/tmp/opencode/faceenv/bin/python"
 NAME = "Identiscan" if APP == "rune" else "Vite"
-TAG = f"/tmp/opencode/e2e-{APP}"
+TAG = str(OUTDIR / f"e2e-{APP}")
+POLL, POLL2, POLL3 = (str(OUTDIR / f"e2e-poll{n}.png") for n in ("", "2", "3"))
+TYPECHECK = str(OUTDIR / "e2e-typecheck.png")
 
 def sh(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, timeout=60,
@@ -69,9 +88,9 @@ def wait_change_from(ref_hash, timeout=20, interval=0.3):
     """Fast first-change wait (countdown ticking defeats stability waits)."""
     t0 = time.time()
     while time.time() - t0 < timeout:
-        shot("/tmp/opencode/e2e-poll.png")
-        crop_window("/tmp/opencode/e2e-poll.png", APP)
-        if snap_hash("/tmp/opencode/e2e-poll.png") != ref_hash:
+        shot(str(POLL))
+        crop_window(str(POLL), APP)
+        if snap_hash(str(POLL)) != ref_hash:
             return round(time.time() - t0, 2)
         time.sleep(interval)
     return None
@@ -80,9 +99,9 @@ def wait_stable_cropped(timeout=45):
     """Stability wait on the cropped window; caller must mask the countdown."""
     hashes, t0, first = [], time.time(), None
     while time.time() - t0 < timeout:
-        shot("/tmp/opencode/e2e-poll.png")
-        crop_window("/tmp/opencode/e2e-poll.png", APP)
-        h = snap_hash("/tmp/opencode/e2e-poll.png")
+        shot(str(POLL))
+        crop_window(str(POLL), APP)
+        h = snap_hash(str(POLL))
         if hashes and h != hashes[-1] and first is None:
             first = round(time.time() - t0, 2)
         hashes.append(h)
@@ -112,12 +131,12 @@ def wait_new_window(name_pat, before, timeout=30):
 def launch():
     if APP == "rune":
         return subprocess.Popen(
-            ["/home/vsreddyh/Documents/identiscan/rune-attendance-app/target/release/identiscan-rune"],
+            [RUNE_BIN],
             stdout=open(f"{TAG}.log", "w"), stderr=subprocess.STDOUT, env=ENV)
     return subprocess.Popen(
-        ["/home/vsreddyh/Documents/identiscan/my-electron-app/node_modules/electron/dist/electron",
-         ".", "--no-sandbox", "--ozone-platform=x11", "--user-data-dir=/tmp/opencode/eprofile-e2e"],
-        cwd="/tmp/opencode/eapp", stdout=open(f"{TAG}.log", "w"),
+        [ELECTRON_BIN,
+         ".", "--no-sandbox", "--ozone-platform=x11", "--user-data-dir=" + str(OUTDIR / "eprofile-e2e")],
+        cwd=EAPP_DIR, stdout=open(f"{TAG}.log", "w"),
         stderr=subprocess.STDOUT, env=ENV)
 
 before = existing_ids(NAME)
@@ -144,9 +163,9 @@ for attempt in range(3):
     time.sleep(0.3)
     sh(["xdotool", "type", "TEST01"])
     time.sleep(0.8)
-    shot("/tmp/opencode/e2e-typecheck.png")
-    crop_window("/tmp/opencode/e2e-typecheck.png", APP)
-    if "TEST01" in ocr("/tmp/opencode/e2e-typecheck.png").replace("TESTO1", "TEST01"):
+    shot(str(TYPECHECK))
+    crop_window(str(TYPECHECK), APP)
+    if "TEST01" in ocr(str(TYPECHECK)).replace("TESTO1", "TEST01"):
         typed_ok = True
         break
     # clear any partial input with a few Backspaces, then retry
@@ -182,17 +201,17 @@ while time.time() - t_prev0 < 30:
     if ch is None:
         preview_state = "TIMEOUT waiting for preview"
         break
-    shot("/tmp/opencode/e2e-poll2.png")
-    crop_window("/tmp/opencode/e2e-poll2.png", APP)
-    ref = snap_hash("/tmp/opencode/e2e-poll2.png")
-    text = ocr("/tmp/opencode/e2e-poll2.png")
+    shot(str(POLL2))
+    crop_window(str(POLL2), APP)
+    ref = snap_hash(str(POLL2))
+    text = ocr(str(POLL2))
     flat = text.replace("\n", " ")
     print("  poll:", flat[:100], flush=True)
     m = re.search(r"(\d+\s*x\s*\d+|Demo frame|KB|Submit)", flat)
     if m:
         preview_state, dt_prev, shot_at = ("preview: " + m.group(1)), round(time.time() - t_cap_click, 2), f"{TAG}-2-preview.png"
         import shutil
-        shutil.copy("/tmp/opencode/e2e-poll2.png", shot_at)
+        shutil.copy(str(POLL2), shot_at)
         break
     if "Timeout" in flat or "Enter your roll" in flat:
         preview_state = "LOST: " + flat[:80]
@@ -213,17 +232,17 @@ if box2 and "Timeout" not in preview_state and "LOST" not in preview_state:
         if ch is None:
             result_state = "TIMEOUT waiting for result"
             break
-        shot("/tmp/opencode/e2e-poll3.png")
-        crop_window("/tmp/opencode/e2e-poll3.png", APP)
-        ref = snap_hash("/tmp/opencode/e2e-poll3.png")
-        text = ocr("/tmp/opencode/e2e-poll3.png")
+        shot(str(POLL3))
+        crop_window(str(POLL3), APP)
+        ref = snap_hash(str(POLL3))
+        text = ocr(str(POLL3))
         flat = text.replace("\n", " ")
         m = re.search(r"(No face.*|Attendance marked.*|Checkout successful.*|Already.*|No check-in.*|Wait for.*|Could not.*|Timeout)", flat)
         if m:
             result_state = m.group(1)
             dt_res = round(time.time() - t_sub, 2)
             import shutil
-            shutil.copy("/tmp/opencode/e2e-poll3.png", f"{TAG}-3-result.png")
+            shutil.copy(str(POLL3), f"{TAG}-3-result.png")
             break
         # else busy screen ("Submitting…") — keep waiting past it
     out["submit_to_result"] = {"click_to_result_s": dt_res, "result": result_state}

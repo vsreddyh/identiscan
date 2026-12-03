@@ -4,6 +4,10 @@ Flow: launch -> type TEST01 -> Enter -> camera step -> CDP-click Capture ->
 preview -> CDP-click Submit -> result toast. Times each transition.
 """
 import json, os, subprocess, sys, time, urllib.request
+try:
+    import websocket
+except ImportError:
+    sys.exit("pip install websocket-client (or set PERF_PY) to run the CDP E2E")
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ELECTRON_BIN = str(ROOT / "my-electron-app" / "node_modules" / "electron" / "dist" / "electron")
@@ -13,10 +17,10 @@ ENV.pop("ELECTRON_RUN_AS_NODE", None)
 ENV.pop("ELECTRON_OZONE_PLATFORM_HINT", None)
 
 p = subprocess.Popen(
-    ["ELECTRON_BIN",
+    [ELECTRON_BIN,
      ".", "--no-sandbox", "--ozone-platform=x11",
-     "--user-data-dir=/tmp/opencode/eprofile-cdp-real", "--remote-debugging-port=9222"],
-    cwd=EAPP_DIR, stdout=open("/tmp/opencode/e2e-cdp.log", "w"),
+     "--user-data-dir=" + str(Path(os.environ.get("PERF_OUTDIR", "/tmp/opencode")) / "eprofile-cdp-real"), "--remote-debugging-port=9222"],
+    cwd=EAPP_DIR, stdout=open(str(Path(os.environ.get("PERF_OUTDIR", "/tmp/opencode")) / "e2e-cdp.log"), "w"),
     stderr=subprocess.STDOUT, env=ENV)
 time.sleep(6)
 

@@ -274,10 +274,20 @@ fn capture_photo(s: &mut State) {
             tx.instant();
         }),
         Err(e) => handle.update(move |s: &mut State, _| {
-            s.fail(format!("{e}. Check camera permissions."));
-            s.step = Step::EnterRoll;
+            capture_failed(s, format!("{e}. Check camera permissions."));
         }),
     });
+}
+
+/// Capture failed after the camera step's countdown started: report the real
+/// error and defuse that countdown, or its pending thread would overwrite the
+/// message with "Timeout" when it fires (React only starts its countdown after
+/// getUserMedia succeeds, so it has no equivalent clobber).
+fn capture_failed(s: &mut State, msg: String) {
+    s.countdown_seq += 1;
+    s.countdown = None;
+    s.fail(msg);
+    s.step = Step::EnterRoll;
 }
 
 /// Fake a capture without hardware (headless scenes, CI, broken cameras).
@@ -809,6 +819,19 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn capture_error_keeps_its_message() {
+        // A capture failure must defuse the camera step's countdown: otherwise
+        // the pending countdown thread overwrites the real error with "Timeout".
+        let mut st = State::new("http://localhost:5003".into());
+        st.step = Step::Camera;
+        st.countdown = Some(10);
+        capture_failed(&mut st, "Camera open failed: no device".into());
+        assert_eq!(st.step, Step::EnterRoll);
+        assert_eq!(st.error, "Camera open failed: no device");
+        assert_eq!(st.countdown, None);
     }
 
     #[test]
