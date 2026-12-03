@@ -2,9 +2,9 @@
 """Windowed measurement under Xvfb (:99): startup, idle RSS/CPU, interaction.
 
 Usage:
-  measure-windowed.py electron|rune   # electron needs the instrumented copy, see EAPP_DIR below
+  measure-windowed.py electron   # electron needs the instrumented copy, see EAPP_DIR below
   measure-windowed.py rune       # release identiscan-rune
-Writes JSON to /tmp/opencode/windowed-<app>.json + screenshots.
+Writes JSON to $PERF_OUTDIR/windowed-<app>.json + screenshots.
 Requires: Xvfb on :99, xdotool, venv python with mss (for screenshots).
 """
 import json, os, re, subprocess, sys, time

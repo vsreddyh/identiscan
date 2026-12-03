@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # End-to-end perf comparison: Electron (Vite bundle + runtime) vs Rune (native binary).
 # Headless throughout: no display server needed.
-# Usage: bash tools/perf-test.sh [--runs 5]
+# Usage: bash tools/perf-test.sh [--runs N]
 set -euo pipefail
-RUNS="${1:---runs}"
-if [ "$RUNS" = "--runs" ]; then RUNS_N="5"; else RUNS_N="$1"; fi
+RUNS_N=5
+if [ "${1:-}" = "--runs" ]; then RUNS_N="${2:-5}"; fi
+case "$RUNS_N" in ''|*[!0-9]*) echo "error: --runs needs a positive integer" >&2; exit 2;; esac
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 

@@ -141,8 +141,26 @@ def launch():
 
 before = existing_ids(NAME)
 p = launch()
+
+def finish(status):
+    """Write the E2E JSON, stop the app, exit 0 on full runs, 2 on skips."""
+    import json
+    out["status"] = status
+    json.dump(out, open(f"{TAG}-e2e.json", "w"), indent=2)
+    print("E2E:", json.dumps(out, indent=2))
+    p.terminate()
+    try:
+        p.wait(timeout=5)
+    except Exception:
+        p.kill()
+    subprocess.run(["pkill", "-x", "electron" if APP == "electron" else "identiscan-rune"],
+                   capture_output=True)
+    raise SystemExit(0 if status == "done" else 2)
+
 wid, dt_map = wait_new_window(NAME, before, 30)
-print("new window:", wid, "mapped in", dt_map, "s", flush=True)
+if wid is None:
+    out = {"app": APP, "spawn_to_mapped_s": None}
+    finish("no-window")
 out = {"app": APP, "spawn_to_mapped_s": dt_map}
 GEOM = get_geom(wid)
 out["window_geometry"] = GEOM
@@ -189,6 +207,11 @@ out["camera_state"] = "camera-step" if "Align your face" in text else text[:100]
 print("camera state:", out["camera_state"], flush=True)
 box = find_blue_button(f"{TAG}-1-camera.png")
 print("capture box:", box, flush=True)
+if box is None:
+    out["camera_state"] = out.get("camera_state", "unknown")
+    out["capture_to_preview"] = "skipped (no blue button found on camera step)"
+    out["submit_to_result"] = "skipped"
+    finish("no-capture-button")
 sh(["xdotool", "mousemove", "--window", wid, str((box[0]+box[1])//2), str((box[2]+box[3])//2), "click", "1"])
 t_cap_click = time.time()
 # Fast hash-change detect (0.3 s polls), OCR only to label each new screen.
@@ -220,7 +243,8 @@ while time.time() - t_prev0 < 30:
 out["capture_to_preview"] = {"click_to_preview_s": dt_prev, "preview_label": preview_state}
 print("capture->preview:", dt_prev, "|", preview_state, flush=True)
 
-box2 = find_blue_button(f"{TAG}-2-preview.png")
+preview_shot = f"{TAG}-2-preview.png"
+box2 = find_blue_button(preview_shot) if Path(preview_shot).exists() else None
 print("submit box:", box2, flush=True)
 if box2 and "Timeout" not in preview_state and "LOST" not in preview_state:
     sh(["xdotool", "mousemove", "--window", wid, str((box2[0]+box2[1])//2), str((box2[2]+box2[3])//2), "click", "1"])
@@ -250,10 +274,4 @@ if box2 and "Timeout" not in preview_state and "LOST" not in preview_state:
 else:
     out["submit_to_result"] = f"skipped ({preview_state})"
 
-p.terminate()
-try: p.wait(timeout=5)
-except Exception: p.kill()
-subprocess.run(["pkill", "-x", "electron" if APP == "electron" else "identiscan-rune"], capture_output=True)
-import json
-json.dump(out, open(f"{TAG}-e2e.json", "w"), indent=2)
-print("E2E:", json.dumps(out, indent=2))
+finish("done")

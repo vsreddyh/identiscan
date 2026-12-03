@@ -46,7 +46,8 @@ Scenes: `enter-roll`, `camera`, `preview`, `success`.
 ```bash
 bash tools/perf-test.sh            # release build + tests + headless comparison
 python3 tools/perf-compare.py      # headless measurement only
-python3 tools/measure-windowed.py electron|rune  # windowed on Xvfb :99
+python3 tools/measure-windowed.py electron  # windowed on Xvfb :99
+python3 tools/measure-windowed.py rune      # windowed on Xvfb :99
 ```
 
 Headless throughout for the fast path; windowed + full-stack E2E documented in

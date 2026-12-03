@@ -135,11 +135,13 @@ backend anchor (~1.1 s), identical for both clients.
 
 ## 5. Reproduce
 
+Every command below runs from the **repo root** (re-`cd` there if you wandered):
+
 ```bash
 # prerequisites (Arch): sudo pacman -S xorg-server-xvfb vulkan-swrast xdotool tesseract tesseract-data-eng
 Xvfb :99 -screen 0 1280x800x24 &
-cd Attendance_frontend && VITE_SERVER=http://localhost:5003 npm run build
-cd ../rune-attendance-app && cargo build --release
+(cd Attendance_frontend && VITE_SERVER=http://localhost:5003 npm run build)
+(cd rune-attendance-app && cargo build --release)
 
 # headless (no display needed)
 python3 tools/perf-compare.py --runs 5
@@ -149,7 +151,7 @@ python3 tools/measure-windowed.py electron
 python3 tools/measure-windowed.py rune
 
 # full stack (needs backend deps + camera; ~10 min first time for the dlib build)
-# 1. in-memory mongo: node -e "MongoMemoryServer..." (tools/mongoscratch pattern)
+# 1. in-memory mongo: node -e "MongoMemoryServer..." (see tools/seed-e2e.js header)
 # 2. seed: MONGODB_URI=... node tools/seed-e2e.js <photo>
 # 3. face service on :5004, node backend on :5003 (FACE_API_URL, SESSION_KEY, SCHOOL_TZ)
 python3 tools/e2e-clients.py rune        # xdotool-driven, real V4L2 camera
@@ -157,15 +159,16 @@ python3 tools/e2e-electron-cdp.py        # CDP-driven (add --use-fake-device-for
 ```
 
 The instrumented Electron copy is built from the checked-in
-`tools/eapp-perf-main.js` (adds `title`/`show`-on-`ready-to-show` plus
-`console.error('[PERF] …')` markers for the §1 in-app rows):
+`tools/eapp-perf-main.js` (`title`/`show`-on-`ready-to-show` plus
+`console.error('[PERF] …')` markers for the §1 in-app rows) — run from the
+repo root:
 
 ```bash
 rm -rf /tmp/opencode/eapp && mkdir -p /tmp/opencode/eapp
 cp tools/eapp-perf-main.js /tmp/opencode/eapp/main.js
 cp my-electron-app/package.json /tmp/opencode/eapp/
 cp -r my-electron-app/dist /tmp/opencode/eapp/dist
-ln -s $PWD/my-electron-app/node_modules /tmp/opencode/eapp/node_modules
+ln -s "$PWD/my-electron-app/node_modules" /tmp/opencode/eapp/node_modules
 ```
 
 The stock app is untouched — the `dist/` rebuild with `VITE_SERVER` is the

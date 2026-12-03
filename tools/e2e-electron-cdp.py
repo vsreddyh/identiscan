@@ -38,7 +38,10 @@ while time.time() - t0 < 20 and not wsurl:
     except Exception:
         time.sleep(0.5)
 print("ws:", bool(wsurl))
-assert wsurl, "no CDP page target"
+if not wsurl:
+    print("RESULT:", json.dumps({"error": "no CDP page target after 20s"}, indent=2))
+    p.terminate()
+    raise SystemExit(2)
 
 import websocket
 ws = websocket.create_connection(wsurl, timeout=30)
@@ -65,7 +68,13 @@ print("start has Verify:", "Verify" in ws_text0)
 
 # type via xdotool (proven), submit via Enter key is flaky-free too, but click Verify via CDP
 import subprocess as sp
-W = sp.run(["xdotool", "search", "--onlyvisible", "--name", "Vite"], capture_output=True, text=True, env={**ENV, "DISPLAY": ":99"}).stdout.strip().split()[0]
+ids = sp.run(["xdotool", "search", "--onlyvisible", "--name", "Vite"], capture_output=True, text=True, env={**ENV, "DISPLAY": ":99"}).stdout.strip().split()
+if not ids:
+    out["error"] = "no Vite window found"
+    print("RESULT:", json.dumps(out, indent=2))
+    p.terminate()
+    raise SystemExit(2)
+W = ids[0]
 sp.run(["xdotool", "windowfocus", "--sync", W], capture_output=True, env={**ENV, "DISPLAY": ":99"})
 sp.run(["xdotool", "type", "TEST01"], capture_output=True, env={**ENV, "DISPLAY": ":99"})
 t = time.time(); r = click_btn("Verify"); print("verify click:", r)
