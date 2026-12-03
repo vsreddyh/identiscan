@@ -43,6 +43,11 @@ struct State {
     countdown: Option<u32>,
     countdown_seq: u64,
     success_seq: u64,
+    /// Generation of the latest capture attempt. Bumped whenever the kiosk
+    /// leaves the camera flow *or* a new capture starts, so a late frame from
+    /// a superseded `grab_frame` thread can never resurrect the Preview step
+    /// after an explicit Cancel (same class as the countdown clobber).
+    capture_seq: u64,
     check: Latest<Result<(), String>>,
     compare: Latest<Result<String, String>>,
     handle: Option<AppHandle<State>>,
@@ -63,6 +68,7 @@ impl State {
             countdown: None,
             countdown_seq: 0,
             success_seq: 0,
+            capture_seq: 0,
             check: Latest::default(),
             compare: Latest::default(),
             handle: None,
@@ -75,6 +81,10 @@ impl State {
     }
 
     fn goto_enter_roll(&mut self) {
+        // Leaving home cancels everything in flight: bump the capture
+        // generation so a late grab_frame thread lands on a stale seq and is
+        // dropped instead of resurrecting Preview after an explicit Cancel.
+        self.capture_seq += 1;
         self.step = Step::EnterRoll;
         self.jpeg = None;
         self.preview = Pixels::new();
@@ -257,26 +267,45 @@ fn capture_photo(s: &mut State) {
     }
     s.error.clear();
     s.busy = "Capturing…".to_owned();
+    // Tag this attempt: if the user Cancels while grab_frame() blocks, the
+    // landing below sees a stale seq and drops the frame instead of
+    // resurrecting Preview after an explicit Cancel.
+    s.capture_seq += 1;
+    let seq = s.capture_seq;
     std::thread::spawn(move || match grab_frame() {
         Ok(cap) => handle.update(move |s: &mut State, tx: &mut Tx| {
-            let (small, nw, nh) = downscale_rgba(&cap.rgba, cap.width, cap.height, 480);
-            s.preview.set(nw, nh, small);
-            s.preview_label = format!(
-                "{}x{} · {:.0} KB",
-                cap.width,
-                cap.height,
-                cap.jpeg.len() as f32 / 1024.0
-            );
-            s.jpeg = Some(Arc::new(cap.jpeg));
-            s.busy.clear();
-            s.step = Step::Preview;
-            start_countdown(s, 10);
-            tx.instant();
+            if apply_capture(s, seq, cap) {
+                tx.instant();
+            }
         }),
         Err(e) => handle.update(move |s: &mut State, _| {
-            capture_failed(s, format!("{e}. Check camera permissions."));
+            if s.capture_seq == seq {
+                capture_failed(s, format!("{e}. Check camera permissions."));
+            }
         }),
     });
+}
+
+/// Publish a captured frame as the Preview step. Returns false and changes
+/// nothing when `seq` is stale (Cancel/outflow since the grab started) or the
+/// step moved on — the frame is dropped instead of resurrecting Preview.
+fn apply_capture(s: &mut State, seq: u64, cap: Captured) -> bool {
+    if s.capture_seq != seq || s.step != Step::Camera {
+        return false;
+    }
+    let (small, nw, nh) = downscale_rgba(&cap.rgba, cap.width, cap.height, 480);
+    s.preview.set(nw, nh, small);
+    s.preview_label = format!(
+        "{}x{} · {:.0} KB",
+        cap.width,
+        cap.height,
+        cap.jpeg.len() as f32 / 1024.0
+    );
+    s.jpeg = Some(Arc::new(cap.jpeg));
+    s.busy.clear();
+    s.step = Step::Preview;
+    start_countdown(s, 10);
+    true
 }
 
 /// Capture failed after the camera step's countdown started: report the real
@@ -287,7 +316,9 @@ fn capture_failed(s: &mut State, msg: String) {
     s.countdown_seq += 1;
     s.countdown = None;
     s.fail(msg);
-    s.step = Step::EnterRoll;
+    // Reset via goto_enter_roll: drops any preview/jpeg and bumps the capture
+    // generation (dead on this path anyway). The error set above is preserved.
+    s.goto_enter_roll();
 }
 
 /// Fake a capture without hardware (headless scenes, CI, broken cameras).
@@ -819,6 +850,30 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn stale_capture_after_cancel_is_dropped() {
+        // Capture #5 in flight, user Cancels (seq bumps, back home), then the
+        // stale frame lands: it must be dropped, not resurrect Preview.
+        // A fresh attempt afterwards still applies normally.
+        fn frame() -> Captured {
+            Captured { rgba: vec![9; 8 * 4 * 4], width: 8, height: 4, jpeg: vec![1, 2, 3] }
+        }
+        let mut st = State::new("http://localhost:5003".into());
+        st.step = Step::Camera;
+        st.capture_seq = 5;
+        st.capture_seq += 1; // cancel path: goto_enter_roll bumps the generation
+        st.goto_enter_roll();
+        assert!(!apply_capture(&mut st, 5, frame()));
+        assert_eq!(st.step, Step::EnterRoll);
+        assert!(st.jpeg.is_none());
+        st.step = Step::Camera;
+        st.capture_seq += 1;
+        let seq = st.capture_seq;
+        assert!(apply_capture(&mut st, seq, frame()));
+        assert_eq!(st.step, Step::Preview);
+        assert!(st.jpeg.is_some());
     }
 
     #[test]

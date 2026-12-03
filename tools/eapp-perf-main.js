@@ -1,12 +1,14 @@
 // Instrumented COPY of my-electron-app/main.js for windowed perf measurement.
 // NOT used by the packaged app. Adds stderr [PERF] timing markers and a fixed
 // window title so the harness (tools/measure-windowed.py) can find the window.
-// Usage (see tools/PERF_REPORT.md section 5):
-//   rm -rf /tmp/opencode/eapp && mkdir -p /tmp/opencode/eapp
-//   cp tools/eapp-perf-main.js /tmp/opencode/eapp/main.js
-//   cp my-electron-app/package.json /tmp/opencode/eapp/
-//   cp -r my-electron-app/dist /tmp/opencode/eapp/dist
-//   ln -s $PWD/my-electron-app/node_modules /tmp/opencode/eapp/node_modules
+// Usage (see tools/PERF_REPORT.md section 5); EAPP_DIR defaults to
+// /tmp/opencode/eapp and all harnesses honor an exported EAPP_DIR instead:
+//   EAPP_DIR="${EAPP_DIR:-/tmp/opencode/eapp}"
+//   rm -rf "$EAPP_DIR" && mkdir -p "$EAPP_DIR"
+//   cp tools/eapp-perf-main.js "$EAPP_DIR/main.js"
+//   cp my-electron-app/package.json "$EAPP_DIR/"
+//   cp -r my-electron-app/dist "$EAPP_DIR/dist"
+//   ln -s "$PWD/my-electron-app/node_modules" "$EAPP_DIR/node_modules"
 const { app, BrowserWindow } = require("electron");
 
 const t0 = Date.now();

@@ -23,8 +23,8 @@ if not Path(EAPP_DIR, "main.js").is_file():
     sys.exit(f"instrumented Electron copy missing at {EAPP_DIR}: build it first, see tools/PERF_REPORT.md section 5 (cp tools/eapp-perf-main.js ...)")
 if not Path(ELECTRON_BIN).is_file():
     sys.exit(f"missing Electron binary at {ELECTRON_BIN}: run (cd my-electron-app && npm install) first, see tools/PERF_REPORT.md section 5")
-if not Path(EAPP_DIR, "main.js").is_file():
-    sys.exit(f"instrumented Electron copy missing at {EAPP_DIR}: build it first, see tools/PERF_REPORT.md section 5 (cp tools/eapp-perf-main.js ...)")
+OUTDIR = Path(os.environ.get("PERF_OUTDIR", "/tmp/opencode"))
+OUTDIR.mkdir(parents=True, exist_ok=True)
 ENV = dict(os.environ, DISPLAY=":99", LC_ALL="en_IN.utf8", LANG="en_IN.utf8")
 ENV.pop("ELECTRON_RUN_AS_NODE", None)
 ENV.pop("ELECTRON_OZONE_PLATFORM_HINT", None)
@@ -33,8 +33,8 @@ extra_flags = ["--use-fake-device-for-media-stream"] if args.fake_camera else []
 p = subprocess.Popen(
     [ELECTRON_BIN,
      ".", "--no-sandbox", "--ozone-platform=x11",
-     "--user-data-dir=" + str(Path(os.environ.get("PERF_OUTDIR", "/tmp/opencode")) / "eprofile-cdp-real"), "--remote-debugging-port=9222"] + extra_flags,
-    cwd=EAPP_DIR, stdout=open(str(Path(os.environ.get("PERF_OUTDIR", "/tmp/opencode")) / "e2e-cdp.log"), "w"),
+     "--user-data-dir=" + str(OUTDIR / "eprofile-cdp-real"), "--remote-debugging-port=9222"] + extra_flags,
+    cwd=EAPP_DIR, stdout=open(str(OUTDIR / "e2e-cdp.log"), "w"),
     stderr=subprocess.STDOUT, env=ENV)
 time.sleep(6)
 

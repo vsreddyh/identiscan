@@ -73,13 +73,14 @@ Rune's cold runs are strikingly consistent (no JIT warmup curve to climb).
 |---|---|---|
 | Enter → camera step (checkRoll round trip) | 0.3 s | 0.08 s |
 | Capture click → preview | **0.5 s** (canvas drawImage + toBlob, 1080p) | **~1.1 s** (V4L2 open + 350 ms settle + 1080p grab + JPEG + UI; nokhwa standalone ≈ 1.05 s/grab) |
-| Submit → result toast | 3.5 s, “No face found” | ~2.2 s, “No face found in the first image.” |
+| Submit → result toast | 2.0–3.5 s, “No face found” | ~2.2 s, “No face found in the first image.” |
 | Preview pixels | 1920×1080 live frame | `1920x1080 · 57 KB` |
 
 Both E2E verdicts are negative because the room is empty; the positive dlib
 path (1.5 s) was measured directly against Flask. E2E submit times carry poll
-granularity (0.3–0.5 s); the server-side curl rows above are the precise
-backend anchor (~1.1 s), identical for both clients.
+granularity (0.3–0.5 s) plus first-run V8 warmup on the Electron side (3.5 s on
+a cold renderer vs 2.0 s warmed); the server-side curl rows above are the
+precise backend anchor (~1.1 s), identical for both clients.
 
 ## 2. Why Rune is faster here (not just “Rust vs JS”)
 
