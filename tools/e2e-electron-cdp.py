@@ -7,14 +7,14 @@ Usage: e2e-electron-cdp.py [--fake-camera]   # fake device if no /dev/video0
 """
 import argparse
 import json, os, subprocess, sys, time, urllib.request
-try:
-    import websocket
-except ImportError:
-    sys.exit("pip install websocket-client to run the CDP E2E")
 ap = argparse.ArgumentParser()
 ap.add_argument("--fake-camera", action="store_true",
                 help="pass Chromium --use-fake-device-for-media-stream instead of the real camera")
 args = ap.parse_args()
+try:
+    import websocket
+except ImportError:
+    sys.exit("pip install websocket-client to run the CDP E2E")
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ELECTRON_BIN = str(ROOT / "my-electron-app" / "node_modules" / "electron" / "dist" / "electron")
@@ -77,6 +77,22 @@ def click_btn(part):
     return ev(f"(() => {{ const b=[...document.querySelectorAll('button')].find(x=>x.textContent.includes('{part}')); if(!b) return 'missing'; b.click(); return 'clicked'; }})()")
 
 out = {}
+
+def finish(status):
+    out["status"] = status
+    print("RESULT:", json.dumps(out, indent=2))
+    try:
+        ws.close()
+    except Exception:
+        pass
+    p.terminate()
+    try:
+        p.wait(timeout=5)
+    except Exception:
+        p.kill()
+    subprocess.run(["pkill", "-x", "electron"], capture_output=True)
+    raise SystemExit(0 if status == "done" else 2)
+
 ws_text0 = body_text()
 print("start has Verify:", "Verify" in ws_text0)
 
@@ -85,9 +101,7 @@ import subprocess as sp
 ids = sp.run(["xdotool", "search", "--onlyvisible", "--name", "Vite"], capture_output=True, text=True, env={**ENV, "DISPLAY": ":99"}).stdout.strip().split()
 if not ids:
     out["error"] = "no Vite window found"
-    print("RESULT:", json.dumps(out, indent=2))
-    p.terminate()
-    raise SystemExit(2)
+    finish("no-window")
 W = ids[0]
 sp.run(["xdotool", "windowfocus", "--sync", W], capture_output=True, env={**ENV, "DISPLAY": ":99"})
 sp.run(["xdotool", "type", "TEST01"], capture_output=True, env={**ENV, "DISPLAY": ":99"})
@@ -111,15 +125,23 @@ while time.time() - t_vid < 15:
 print("videoWidth:", vw, "after", round(time.time() - t_vid, 2), "s")
 t = time.time(); r = click_btn("Capture Photo"); print("capture click:", r)
 t_cap = time.time()
+preview_ok = False
 while time.time() - t_cap < 60:
     bt = body_text() or ""
-    if "Submit" in bt or "Could not access camera" in bt:
+    if "Submit" in bt:
+        preview_ok = True
         break
-    if "Timeout" in bt or ("Enter your roll" in bt and "Capture Photo" not in bt):
+    if "Could not access camera" in bt or "Timeout" in bt or ("Enter your roll" in bt and "Capture Photo" not in bt):
         break
     time.sleep(0.5)
 out["capture_click_s"] = round(time.time() - t_cap, 2)
 print("camera body:", (body_text() or "")[:200].replace("\n", " | "))
+if not preview_ok:
+    # No preview (no camera, timeout, ...) — clicking Submit would be meaningless:
+    # report skip instead of a ~40 s bogus timing like the pre-fix harness did.
+    out["submit_to_result"] = "skipped (no preview)"
+    out["result"] = None
+    finish("no-preview")
 # preview? click Submit
 t = time.time(); r = click_btn("Submit"); print("submit click:", r)
 t_sub = time.time()
@@ -135,9 +157,6 @@ while time.time() - t_sub < 40:
     time.sleep(0.5)
 out["submit_to_result_s"] = round(time.time() - t_sub, 2)
 out["result"] = res
-print("RESULT:", out)
-ws.close()
-p.terminate()
-try: p.wait(timeout=5)
-except Exception: p.kill()
-subprocess.run(["pkill", "-x", "electron"], capture_output=True)
+if res is None:
+    out["warning"] = "result toast never appeared within 40 s"
+finish("done")

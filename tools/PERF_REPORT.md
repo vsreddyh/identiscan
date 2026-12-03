@@ -175,7 +175,11 @@ python3 tools/measure-windowed.py rune
 #        "const{MongoMemoryServer}=require('mongodb-memory-server');MongoMemoryServer.create().then(m=>{console.log(m.getUri());setInterval(()=>{},1<<30);})"
 #    e.g. URI=mongodb://127.0.0.1:PORT/
 # 2. seed: MONGODB_URI=<uri> node tools/seed-e2e.js <photo>
-# 3. face service on :5004, node backend on :5003 (MONGODB_URI has no
+# 3. face service on :5004 (same as the README at the repo root documents;
+#    needs the dlib stack — on Arch: pip install -r flaskapp/requirements.txt,
+#    ~10 min to compile dlib on first install):
+#      (cd flaskapp && python face_recog_api.py)   # listens on 127.0.0.1:5004
+# 4. node backend on :5003 (MONGODB_URI has no
 #    default in backend/index.js — the backend will not connect without it):
 #      MONGODB_URI=<uri> PORT=5003 SESSION_KEY=<secret> FACE_API_URL=http://127.0.0.1:5004 \
 #        SCHOOL_TZ=Asia/Kolkata node backend/index.js
