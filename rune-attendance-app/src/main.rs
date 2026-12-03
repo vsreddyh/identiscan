@@ -278,9 +278,14 @@ fn capture_photo(s: &mut State) {
                 tx.instant();
             }
         }),
-        Err(e) => handle.update(move |s: &mut State, _| {
+        Err(e) => handle.update(move |s: &mut State, tx: &mut Tx| {
+            // instant(): at rest the window draws nothing, so request the
+            // frame explicitly — otherwise the kiosk can sit on the stale
+            // camera screen until the next input (same reason every other
+            // background mutation in this file calls it).
             if s.capture_seq == seq {
                 capture_failed(s, format!("{e}. Check camera permissions."));
+                tx.instant();
             }
         }),
     });
