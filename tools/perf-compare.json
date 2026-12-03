@@ -1,0 +1,125 @@
+{
+  "env": {
+    "chromium": "Chromium 157.0.8103.78 Arch Linux",
+    "python": "3.14.10"
+  },
+  "disk": {
+    "dist_js_bytes": 281711,
+    "dist_css_bytes": 2214,
+    "dist_total_bytes": 285884,
+    "electron_dist_dir_bytes": 287587011,
+    "electron_zip_bytes": 124183615,
+    "rune_binary_bytes": 58567696,
+    "attendance_node_modules_bytes": 90483091,
+    "electron_node_modules_bytes": 374125320
+  },
+  "render": {
+    "runs": 5,
+    "served_over": "loopback HTTP (see script comment for why not file://)",
+    "chromium_file_blank_proof": {
+      "wall_s": 1.0297,
+      "maxrss_kb": 242472,
+      "png_bytes": 2727,
+      "png_colors": 1
+    },
+    "chromium_headless": {
+      "wall_s": [
+        1.4837,
+        1.1714,
+        1.3419,
+        1.0985,
+        1.1714
+      ],
+      "wall_mean_s": 1.2534,
+      "maxrss_kb": [
+        243108,
+        244268,
+        244888,
+        248148,
+        246832
+      ],
+      "maxrss_mean_kb": 245448.8,
+      "all_ok": true,
+      "png_bytes": 16635,
+      "png_colors": [
+        485,
+        485,
+        485,
+        485,
+        485
+      ]
+    },
+    "rune_snap_enter_roll": {
+      "wall_s": [
+        0.2528,
+        0.1365,
+        0.1372,
+        0.1361,
+        0.1443
+      ],
+      "wall_mean_s": 0.1614,
+      "maxrss_kb": [
+        62192,
+        62192,
+        62192,
+        62192,
+        62192
+      ],
+      "maxrss_mean_kb": 62192.0,
+      "all_ok": true,
+      "gpu_init_ms": [
+        144.3,
+        58.1,
+        59.7,
+        59.3,
+        59.6
+      ],
+      "first_frame_ms": [
+        24.53,
+        24.36,
+        23.97,
+        26.05,
+        23.28
+      ],
+      "png_bytes": 32600,
+      "png_colors": [
+        831,
+        831,
+        831,
+        831,
+        831
+      ]
+    },
+    "rune_other_scenes": {
+      "camera": {
+        "ok": true,
+        "png_bytes": 44736
+      },
+      "preview": {
+        "ok": true,
+        "png_bytes": 27041
+      },
+      "success": {
+        "ok": true,
+        "png_bytes": 25743
+      }
+    }
+  },
+  "protocol": {
+    "stub_checkRoll_ok": true,
+    "stub_compare_ok": true,
+    "received": {
+      "checkRoll_path": "/admin/checkRoll",
+      "checkRoll_roll": "CS101",
+      "compare_path": "/admin/compare",
+      "compare_ctype": "multipart/form-data; boundary=TESTBOUNDARY1234",
+      "multipart_rollNumber": "CS101",
+      "multipart_photo": [
+        "capture.jpg",
+        "image/jpeg"
+      ]
+    },
+    "backend_expects_roll_query": true,
+    "backend_expects_multipart_fields": true
+  }
+}

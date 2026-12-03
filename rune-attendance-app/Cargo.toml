@@ -1,0 +1,39 @@
+[package]
+name = "identiscan-rune"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Identiscan attendance kiosk rewritten with anomalyco/rune (native GPU UI, Electron alternative)"
+
+[[bin]]
+name = "identiscan-rune"
+path = "src/main.rs"
+
+[dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "fd705e10b350c15dac226e8d6280807adc5d7636", default-features = true, features = ["tooling"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "rustls-tls-manual-roots"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+nokhwa = { version = "0.10", default-features = false, features = ["decoding", "input-v4l"] }
+
+[lints]
+workspace = true
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "warn"
+
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "fd705e10b350c15dac226e8d6280807adc5d7636" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "fd705e10b350c15dac226e8d6280807adc5d7636" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "fd705e10b350c15dac226e8d6280807adc5d7636" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "fd705e10b350c15dac226e8d6280807adc5d7636" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "fd705e10b350c15dac226e8d6280807adc5d7636" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "fd705e10b350c15dac226e8d6280807adc5d7636" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "fd705e10b350c15dac226e8d6280807adc5d7636" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "fd705e10b350c15dac226e8d6280807adc5d7636" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "fd705e10b350c15dac226e8d6280807adc5d7636" }
