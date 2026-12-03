@@ -139,8 +139,10 @@ precise backend anchor (~1.1 s), identical for both clients.
 Every command below runs from the **repo root** (re-`cd` there if you wandered):
 
 ```bash
-# prerequisites (Arch): sudo pacman -S xorg-server-xvfb vulkan-swrast xdotool tesseract tesseract-data-eng
-# plus: nodejs+npm, system chromium, cargo via rustup (https://rustup.rs)
+# prerequisites (Arch): sudo pacman -S xorg-server-xvfb vulkan-swrast xdotool tesseract tesseract-data-eng python-pillow
+# plus: nodejs+npm, system chromium, cargo via rustup (https://rustup.rs),
+# and mss for screenshots (pip install mss, or set PERF_PY) — each harness
+# fails fast naming any missing helper
 Xvfb :99 -screen 0 1280x800x24 &
 (cd Attendance_frontend && npm install --no-audit --no-fund && VITE_SERVER=http://localhost:5003 npm run build)
 (cd my-electron-app && npm install --no-audit --no-fund)   # Electron runtime the harnesses launch

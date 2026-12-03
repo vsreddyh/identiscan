@@ -108,6 +108,10 @@ def main():
     args = ap.parse_args()
     if args.runs < 1:
         ap.error("--runs needs a positive integer")
+    try:
+        import PIL.Image  # noqa: F401  (blank-page guard needs it, not just bytes)
+    except Exception:
+        sys.exit("perf-compare.py needs pillow: pip install pillow (Arch: sudo pacman -S python-pillow)")
 
     import shutil
     if not shutil.which("chromium"):

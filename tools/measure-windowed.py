@@ -33,6 +33,11 @@ OUTDIR.mkdir(parents=True, exist_ok=True)
 OUT = str(OUTDIR / f"windowed-{APP}.json")
 _faceenv = Path("/tmp/opencode/faceenv/bin/python")
 VENV_PY = os.environ.get("PERF_PY", str(_faceenv) if _faceenv.exists() else sys.executable)
+try:
+    subprocess.run([VENV_PY, "-c", "import mss"], capture_output=True, check=True, timeout=60)
+except Exception:
+    sys.exit(f"windowed screenshots need mss in the screenshot python ({VENV_PY}): "
+             "pip install mss, or set PERF_PY to a python that has it")
 
 def sh(cmd, **kw):
     return subprocess.run(cmd, capture_output=True, text=True, timeout=kw.pop("timeout", 60), env={**ENV, **kw.pop("env", {})}, **kw)
