@@ -2,12 +2,19 @@
 """Electron E2E via CDP (trusted input + DOM state). Real backend on :5003.
 Flow: launch -> type TEST01 -> Enter -> camera step -> CDP-click Capture ->
 preview -> CDP-click Submit -> result toast. Times each transition.
+
+Usage: e2e-electron-cdp.py [--fake-camera]   # fake device if no /dev/video0
 """
+import argparse
 import json, os, subprocess, sys, time, urllib.request
 try:
     import websocket
 except ImportError:
-    sys.exit("pip install websocket-client (or set PERF_PY) to run the CDP E2E")
+    sys.exit("pip install websocket-client to run the CDP E2E")
+ap = argparse.ArgumentParser()
+ap.add_argument("--fake-camera", action="store_true",
+                help="pass Chromium --use-fake-device-for-media-stream instead of the real camera")
+args = ap.parse_args()
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ELECTRON_BIN = str(ROOT / "my-electron-app" / "node_modules" / "electron" / "dist" / "electron")
@@ -16,10 +23,11 @@ ENV = dict(os.environ, DISPLAY=":99", LC_ALL="en_IN.utf8", LANG="en_IN.utf8")
 ENV.pop("ELECTRON_RUN_AS_NODE", None)
 ENV.pop("ELECTRON_OZONE_PLATFORM_HINT", None)
 
+extra_flags = ["--use-fake-device-for-media-stream"] if args.fake_camera else []
 p = subprocess.Popen(
     [ELECTRON_BIN,
      ".", "--no-sandbox", "--ozone-platform=x11",
-     "--user-data-dir=" + str(Path(os.environ.get("PERF_OUTDIR", "/tmp/opencode")) / "eprofile-cdp-real"), "--remote-debugging-port=9222"],
+     "--user-data-dir=" + str(Path(os.environ.get("PERF_OUTDIR", "/tmp/opencode")) / "eprofile-cdp-real"), "--remote-debugging-port=9222"] + extra_flags,
     cwd=EAPP_DIR, stdout=open(str(Path(os.environ.get("PERF_OUTDIR", "/tmp/opencode")) / "e2e-cdp.log"), "w"),
     stderr=subprocess.STDOUT, env=ENV)
 time.sleep(6)

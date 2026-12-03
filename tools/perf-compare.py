@@ -112,6 +112,11 @@ def main():
     js_files = sorted(assets.glob("*.js")) if assets.is_dir() else []
     rune_bin = ROOT / "rune-attendance-app" / "target" / "release" / "identiscan-rune"
     results: dict = {"env": {}, "disk": {}, "render": {}, "protocol": {}}
+    # Headless screenshots land here; create it — a fresh /tmp has no opencode dir
+    # and without this both Chromium --screenshot and Rune --snap silently
+    # produce 0-byte/missing PNGs (all_ok: false).
+    outdir = Path(os.environ.get("PERF_OUTDIR", "/tmp/opencode"))
+    outdir.mkdir(parents=True, exist_ok=True)
 
     results["env"] = {
         "chromium": subprocess.run(["chromium", "--version"], capture_output=True, text=True).stdout.strip(),
@@ -151,7 +156,7 @@ def main():
     threading.Thread(target=dist_srv.serve_forever, daemon=True).start()
     page = f"http://127.0.0.1:{dist_srv.server_address[1]}/index.html"
     chromium_runs, rune_runs = [], []
-    shot_cr = Path("/tmp/opencode/perf-chromium.png")
+    shot_cr = outdir / "perf-chromium.png"
     for i in range(args.runs):
         if shot_cr.exists():
             shot_cr.unlink()
@@ -167,7 +172,7 @@ def main():
 
     # one file:// run: documents the plain-Chromium CORS artifact (blank page)
     # so nobody mistakes it for the app's real behavior under Electron loadFile.
-    file_probe = Path("/tmp/opencode/perf-chromium-file.png")
+    file_probe = outdir / "perf-chromium-file.png"
     if file_probe.exists():
         file_probe.unlink()
     fr = run_measured([
@@ -182,7 +187,7 @@ def main():
         "png_colors": png_colors(file_probe) if file_probe.exists() else -1,
     }
 
-    shot_rune = Path("/tmp/opencode/perf-rune.png")
+    shot_rune = outdir / "perf-rune.png"
     for i in range(args.runs):
         if shot_rune.exists():
             shot_rune.unlink()
@@ -199,7 +204,7 @@ def main():
     # all rune scenes once (correctness)
     scenes = {}
     for scene in ["camera", "preview", "success"]:
-        out = Path(f"/tmp/opencode/perf-rune-{scene}.png")
+        out = outdir / f"perf-rune-{scene}.png"
         if out.exists():
             out.unlink()
         r = run_measured([str(rune_bin), "--snap", str(out), "--scene", scene, "--size", "500x760"])

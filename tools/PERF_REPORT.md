@@ -151,11 +151,14 @@ python3 tools/measure-windowed.py electron
 python3 tools/measure-windowed.py rune
 
 # full stack (needs backend deps + camera; ~10 min first time for the dlib build)
-# 1. in-memory mongo: node -e "MongoMemoryServer..." (see tools/seed-e2e.js header)
-# 2. seed: MONGODB_URI=... node tools/seed-e2e.js <photo>
-# 3. face service on :5004, node backend on :5003 (FACE_API_URL, SESSION_KEY, SCHOOL_TZ)
+# 1. in-memory mongo (see tools/seed-e2e.js header for the one-liner), e.g. URI=mongodb://127.0.0.1:PORT/
+# 2. seed: MONGODB_URI=<uri> node tools/seed-e2e.js <photo>
+# 3. face service on :5004, node backend on :5003 (MONGODB_URI has no
+#    default in backend/index.js — the backend will not connect without it):
+#      MONGODB_URI=<uri> PORT=5003 SESSION_KEY=<secret> FACE_API_URL=http://127.0.0.1:5004 \
+#        SCHOOL_TZ=Asia/Kolkata node backend/index.js
 python3 tools/e2e-clients.py rune        # xdotool-driven, real V4L2 camera
-python3 tools/e2e-electron-cdp.py        # CDP-driven (add --use-fake-device-for-media-stream if no camera)
+python3 tools/e2e-electron-cdp.py        # CDP-driven; add --fake-camera if no /dev/video0
 ```
 
 The instrumented Electron copy is built from the checked-in
