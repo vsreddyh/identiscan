@@ -54,7 +54,7 @@ Rune's cold runs are strikingly consistent (no JIT warmup curve to climb).
 | | Chromium 157 headless, prod bundle | Rune `--snap` |
 |---|---|---|
 | Wall (mean of 5) | 1.25 s | 0.06–0.16 s |
-| Peak RSS | 240 MB | 55–61 MB |
+| Peak RSS | 240 MB, rock-steady | 51–122 MB across sessions (see §6), ~60 MB typical |
 
 ### Server side (real stack: memory-Mongo + node API + real dlib Flask)
 
@@ -106,6 +106,28 @@ precise backend anchor (~1.1 s), identical for both clients.
   while diagnosing the capture race below; all numbers in §1 are real-camera.
 - **E2E submit rows** carry poll granularity; use the curl rows for precise
   backend cost.
+
+## 6. Run-to-run variance note (Rune headless peak RSS)
+
+Rune `--snap` peak RSS is rock-steady *within* a session (10/10 runs at 53 MB)
+but varied *across* sessions: 53 (×10), 62 (×5), 67 (×1), 122 (×3) MB.
+Chromium stayed ~244 MB throughout, so the comparison holds in every case
+(2–4.5× lower). Mechanism, verified by experiment: the short-lived process's
+peak is dominated by one-time init — LLVM shader compile + mesa cache load —
+not steady-state use. Wiping `~/.cache/mesa_shader_cache` gave `[94, 53, 53]`
+(first run recompiles, then settles); this box also runs with THP=`always`,
+which amplifies mapping-size variance. The windowed numbers (§1) don't show
+this: they sample a 30 s-lived process whose init cost amortizes away.
+
+Re-run note: after the review fixes (capture generation, instant-on-error,
+window-level key fallback) everything above was re-measured on the final
+binary — headless 0.06–0.14 s, windowed spawn 0.24 s, full E2E green
+(enter 0.08 s, capture ~1.1–1.6 s, submit ~2.3 s, dlib verdict shown).
+The re-run windowed idle read higher (167–173 MB, 6 % CPU) because the box
+was under heavy unrelated load at the time (Android emulator + 60 fps ffmpeg
+capture); the startup and E2E-transition numbers, which are load-insensitive,
+were identical. Raw re-run data: `tools/perf-windowed.json` →
+`rerun_final_binary`.
 
 ## 4. Bugs found while measuring (fixed or filed)
 
