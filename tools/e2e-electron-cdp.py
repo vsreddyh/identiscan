@@ -78,7 +78,41 @@ def click_btn(part):
 
 out = {}
 
+def sample_tree(root):
+    """Whole-PID-tree RSS (KB) + CPU (% of one core, may exceed 100 across
+    procs). Same sampler as tools/e2e-tauri.py so E2E working-phase resources
+    are comparable across clients."""
+    try:
+        ps = subprocess.run(["ps", "-e", "-o", "pid=,ppid=,rss=,pcpu="],
+                            capture_output=True, text=True, check=True).stdout
+    except Exception:
+        return 0, 0.0, 0
+    kids, rows = {root}, {}
+    for line in ps.splitlines():
+        try:
+            pr, pp, rss, cpu = line.split(); pr, pp = int(pr), int(pp)
+            rows[pr] = (pp, int(rss), float(cpu))
+        except ValueError:
+            pass
+    changed = True
+    while changed:
+        changed = False
+        for pr, (pp, _, _) in list(rows.items()):
+            if pp in kids and pr not in kids:
+                kids.add(pr); changed = True
+    sel = [(pr, rows[pr][1], rows[pr][2]) for pr in kids if pr in rows]
+    return sum(r for _, r, _ in sel), sum(c for _, _, c in sel), len(sel)
+
+# (rss_kb, cpu_pct) per poll iteration, Verify click -> verdict.
+res_samples = []
+
 def finish(status):
+    if res_samples:
+        out["working_rss_mean_kb"] = round(sum(r for r, _ in res_samples) / len(res_samples))
+        out["working_rss_max_kb"] = max(r for r, _ in res_samples)
+        out["working_cpu_mean_pct"] = round(sum(c for _, c in res_samples) / len(res_samples), 2)
+        out["working_cpu_max_pct"] = max(c for _, c in res_samples)
+        out["working_samples"] = len(res_samples)
     out["status"] = status
     print("RESULT:", json.dumps(out, indent=2))
     try:
@@ -108,6 +142,7 @@ sp.run(["xdotool", "type", "TEST01"], capture_output=True, env={**ENV, "DISPLAY"
 t = time.time(); r = click_btn("Verify"); print("verify click:", r)
 t_vclick = time.time()
 while time.time() - t_vclick < 15:
+    res_samples.append(sample_tree(p.pid)[:2])
     if "Capture Photo" in (body_text() or ""):
         break
     time.sleep(0.3)
@@ -118,6 +153,7 @@ out["enter_to_camera_s"] = round(time.time() - t_vclick, 2)
 t_vid = time.time()
 vw = 0
 while time.time() - t_vid < 15:
+    res_samples.append(sample_tree(p.pid)[:2])
     vw = ev("(()=>{const v=document.querySelector('video'); return v?v.videoWidth:0;})()") or 0
     if vw and vw > 0:
         break
@@ -127,6 +163,7 @@ t = time.time(); r = click_btn("Capture Photo"); print("capture click:", r)
 t_cap = time.time()
 preview_ok = False
 while time.time() - t_cap < 60:
+    res_samples.append(sample_tree(p.pid)[:2])
     bt = body_text() or ""
     if "Submit" in bt:
         preview_ok = True
@@ -147,6 +184,7 @@ t = time.time(); r = click_btn("Submit"); print("submit click:", r)
 t_sub = time.time()
 res = None
 while time.time() - t_sub < 40:
+    res_samples.append(sample_tree(p.pid)[:2])
     bt = body_text() or ""
     for key in ["No face found", "Attendance marked", "Checkout successful", "Already", "No check-in", "Wait for", "Could not access"]:
         if key in bt:

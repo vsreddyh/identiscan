@@ -1,0 +1,185 @@
+// Identiscan kiosk window. Step ids: 0 enter-roll, 1 camera, 2 preview, 3 success.
+import { Button, VerticalBox, HorizontalBox } from "std-widgets.slint";
+
+export component AppWindow inherits Window {
+    title: "Identiscan";
+    preferred-width: 500px;
+    preferred-height: 760px;
+
+    in-out property <string> roll: "";
+    in-out property <string> step: "enter-roll";
+    in-out property <string> error-text: "";
+    in-out property <string> busy-text: "";
+    in-out property <string> preview-label: "";
+    in-out property <string> success-text: "";
+    in-out property <string> server-text: "";
+    in-out property <int> countdown: -1;
+    in-out property <image> preview-image;
+
+    callback key-typed(string);
+    callback delete-pressed();
+    callback enter-pressed();
+    callback verify();
+    callback capture();
+    callback demo-capture();
+    callback submit();
+    callback cancel();
+
+    public function refocus() {
+        fs.focus();
+    }
+
+    init => { fs.focus(); }
+
+    fs := FocusScope {
+        key-pressed(event) => {
+            if (step == "enter-roll") {
+                if (event.text == "\n") { root.enter-pressed(); accept }
+                else if (event.text == Key.Backspace) { root.delete-pressed(); accept }
+                else if (event.text != "") { root.key-typed(event.text); accept }
+                else { reject }
+            } else {
+                reject
+            }
+        }
+
+        VerticalBox {
+            padding: 20px;
+            spacing: 12px;
+            alignment: center;
+
+            Text {
+                text: "Identiscan";
+                font-size: 20px;
+                font-weight: 700;
+                horizontal-alignment: center;
+            }
+
+            if !error-text.is-empty : Text {
+                text: error-text;
+                color: #b91c1c;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+
+            if !busy-text.is-empty : Text {
+                text: busy-text;
+                color: #6b7280;
+                horizontal-alignment: center;
+            }
+
+            Rectangle {
+                height: 52px;
+                border-radius: 6px;
+                background: #f3f4f6;
+                Text {
+                    text: roll == "" ? "Enter your roll number" : roll;
+                    font-size: 20px;
+                    color: roll == "" ? #9ca3af : #111827;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+
+            if step == "enter-roll" : VerticalBox {
+                spacing: 6px;
+                alignment: center;
+                for row-keys in [
+                    ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+                    ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
+                    ["A", "S", "D", "F", "G", "H", "J", "K", "L"],
+                    ["Z", "X", "C", "V", "B", "N", "M"],
+                ] : HorizontalBox {
+                    spacing: 6px;
+                    alignment: center;
+                    for key in row-keys : Button {
+                        text: key;
+                        min-width: 40px;
+                        min-height: 50px;
+                        clicked => { root.key-typed(key); }
+                    }
+                }
+                Button {
+                    text: "Delete";
+                    clicked => { root.delete-pressed(); }
+                }
+                Button {
+                    text: "Verify";
+                    enabled: roll != "" && busy-text == "";
+                    primary: true;
+                    clicked => { root.verify(); }
+                }
+                Text {
+                    text: server-text;
+                    color: #6b7280;
+                    horizontal-alignment: center;
+                }
+            }
+
+            if step == "camera" : VerticalBox {
+                spacing: 10px;
+                Text {
+                    text: "Align your face, then capture";
+                    horizontal-alignment: center;
+                }
+                Rectangle {
+                    height: 240px;
+                    border-radius: 10px;
+                    background: #f3f4f6;
+                    Text {
+                        text: "Camera opens on Capture";
+                        color: #6b7280;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                if countdown >= 0 : Text {
+                    text: "Auto-cancel in " + countdown + "s";
+                    color: #854d0e;
+                    horizontal-alignment: center;
+                }
+                HorizontalBox {
+                    spacing: 12px;
+                    alignment: center;
+                    Button { text: "Capture Photo"; primary: true; clicked => { root.capture(); } }
+                    Button { text: "Use demo frame"; clicked => { root.demo-capture(); } }
+                    Button { text: "Cancel"; clicked => { root.cancel(); } }
+                }
+            }
+
+            if step == "preview" : VerticalBox {
+                spacing: 10px;
+                Image {
+                    source: preview-image;
+                    image-fit: contain;
+                    min-height: 240px;
+                }
+                Text {
+                    text: preview-label;
+                    color: #6b7280;
+                    horizontal-alignment: center;
+                }
+                if countdown >= 0 : Text {
+                    text: "Auto-cancel in " + countdown + "s";
+                    color: #854d0e;
+                    horizontal-alignment: center;
+                }
+                HorizontalBox {
+                    spacing: 12px;
+                    alignment: center;
+                    Button { text: "Submit"; primary: true; clicked => { root.submit(); } }
+                    Button { text: "Cancel"; clicked => { root.cancel(); } }
+                }
+            }
+
+            if step == "success" : Text {
+                text: success-text == "" ? "Attendance marked successfully!" : success-text;
+                color: #15803d;
+                font-size: 20px;
+                font-weight: 700;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+        }
+    }
+}

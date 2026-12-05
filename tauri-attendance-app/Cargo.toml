@@ -1,0 +1,18 @@
+[package]
+name = "identiscan-tauri"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Identiscan attendance kiosk: the stock Attendance React bundle in a Tauri v2 shell (Electron alternative)"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# `custom-protocol` is what makes a release build serve the embedded
+# `frontendDist` bundle; without it tauri::is_dev() is true and the window
+# navigates to `devUrl` (http://localhost:1420) instead — a blank "connection
+# refused" page in production.
+tauri = { version = "2", features = ["custom-protocol"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

@@ -11,7 +11,9 @@
     "electron_zip_bytes": 124183615,
     "rune_binary_bytes": 58567696,
     "attendance_node_modules_bytes": 90483091,
-    "electron_node_modules_bytes": 374125320
+    "electron_node_modules_bytes": 374125320,
+    "tauri_binary_bytes": 11687088,
+    "slint_binary_bytes": 33450248
   },
   "render": {
     "runs": 5,
@@ -121,5 +123,12 @@
     },
     "backend_expects_roll_query": true,
     "backend_expects_multipart_fields": true
+  },
+  "native_alternatives": {
+    "note": "Tauri and Slint have no headless one-frame mode; their windowed/E2E numbers are in perf-windowed.json. Binary sizes are recorded here for the disk comparison.",
+    "tauri_binary_bytes": 11687088,
+    "slint_binary_bytes": 33450248,
+    "caveat": "Both dynamically link the system WebKitGTK/GTK stack, so their size is not directly comparable to Electron, which bundles Chromium (274 MB unpacked).",
+    "date_measured": "2026-12-05"
   }
 }

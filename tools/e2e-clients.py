@@ -61,6 +61,15 @@ def ocr(path):
     return r.stdout
 
 def find_blue_button(path):
+    """Lowest button-shaped solid-blue component in the bottom two-thirds.
+
+    The live photo can contain blue objects, so the raw bbox of all blue
+    pixels is not the button: it once spanned 175x330 (room content), the
+    click landed mid-photo, and the countdown expired into Timeout twice.
+    Buttons are solid, wide, short, and sit below the photo, so split blue
+    rows into runs and keep runs 18-90 px tall, >=45 px wide, aspect >= 1.2;
+    the lowest run wins. Returns full-frame (xmin, xmax, ymin, ymax).
+    """
     from PIL import Image
     import numpy as np
     im = Image.open(path).convert("RGB")
@@ -69,10 +78,27 @@ def find_blue_button(path):
     region = a[h // 3:, :, :]
     r, g, b = region[:, :, 0].astype(int), region[:, :, 1].astype(int), region[:, :, 2].astype(int)
     mask = (b > 140) & (b - r > 40) & (b - g > 10)
-    ys, xs = (mask).nonzero()
-    if len(xs) < 500:
+    rows = mask.sum(axis=1)
+    runs, s = [], None
+    for yy, v in enumerate(rows):
+        if v >= 45 and s is None:
+            s = yy
+        elif v < 45 and s is not None:
+            runs.append((s, yy)); s = None
+    if s is not None:
+        runs.append((s, len(rows)))
+    cand = []
+    for yy0, yy1 in runs:
+        xs = np.where(mask[yy0:yy1].any(axis=0))[0]
+        if not len(xs):
+            continue
+        w = int(xs.max() - xs.min() + 1); hh = yy1 - yy0
+        if 18 <= hh <= 90 and w >= 45 and w / max(hh, 1) >= 1.2:
+            cand.append((yy1, int(xs.min()), w, hh))
+    if not cand:
         return None
-    return (int(xs.min()), int(xs.max()), int(ys.min() + h // 3), int(ys.max() + h // 3))
+    yy1, x0, w, hh = max(cand)  # lowest run bottom wins; tuples order by yy1
+    return (x0, x0 + w, yy1 - hh + h // 3, yy1 + h // 3)
 
 def get_geom(wid):
     r = sh(["xdotool", "getwindowgeometry", wid]).stdout
@@ -94,6 +120,7 @@ def wait_change_from(ref_hash, timeout=20, interval=0.3):
     """Fast first-change wait (countdown ticking defeats stability waits)."""
     t0 = time.time()
     while time.time() - t0 < timeout:
+        res_samples.append(sample_tree(p.pid)[:2])
         shot(str(POLL))
         crop_window(str(POLL), APP)
         if snap_hash(str(POLL)) != ref_hash:
@@ -115,6 +142,34 @@ def wait_stable_cropped(timeout=45):
             return first, round(time.time() - t0, 2)
         time.sleep(0.5)
     return first, None
+
+def sample_tree(root):
+    """Whole-PID-tree RSS (KB) + CPU (% of one core, may exceed 100 across
+    procs). Same sampler as tools/e2e-tauri.py so E2E working-phase resources
+    are comparable across clients."""
+    try:
+        ps = subprocess.run(["ps", "-e", "-o", "pid=,ppid=,rss=,pcpu="],
+                            capture_output=True, text=True, check=True).stdout
+    except Exception:
+        return 0, 0.0, 0
+    kids, rows = {root}, {}
+    for line in ps.splitlines():
+        try:
+            pr, pp, rss, cpu = line.split(); pr, pp = int(pr), int(pp)
+            rows[pr] = (pp, int(rss), float(cpu))
+        except ValueError:
+            pass
+    changed = True
+    while changed:
+        changed = False
+        for pr, (pp, _, _) in list(rows.items()):
+            if pp in kids and pr not in kids:
+                kids.add(pr); changed = True
+    sel = [(pr, rows[pr][1], rows[pr][2]) for pr in kids if pr in rows]
+    return sum(r for _, r, _ in sel), sum(c for _, _, c in sel), len(sel)
+
+# (rss_kb, cpu_pct) per poll iteration, Enter -> verdict.
+res_samples = []
 
 def existing_ids(name_pat):
     r = sh(["xdotool", "search", "--name", name_pat])
@@ -153,6 +208,12 @@ p = launch()
 def finish(status):
     """Write the E2E JSON, stop the app, exit 0 on full runs, 2 on skips."""
     import json
+    if res_samples:
+        out["working_rss_mean_kb"] = round(sum(r for r, _ in res_samples) / len(res_samples))
+        out["working_rss_max_kb"] = max(r for r, _ in res_samples)
+        out["working_cpu_mean_pct"] = round(sum(c for _, c in res_samples) / len(res_samples), 2)
+        out["working_cpu_max_pct"] = max(c for _, c in res_samples)
+        out["working_samples"] = len(res_samples)
     out["status"] = status
     json.dump(out, open(f"{TAG}-e2e.json", "w"), indent=2)
     print("E2E:", json.dumps(out, indent=2))
