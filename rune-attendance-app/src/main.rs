@@ -10,6 +10,12 @@
 
 #![forbid(unsafe_code)]
 
+// mimalloc replaces the system allocator process-wide (lower fragmentation,
+// often faster). No unsafe code on our side; the rune runtime's
+// panic-catching is unaffected (no abort involved).
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use rune::tok::{self, type_};
 use rune::{App, AppHandle, AppSpec, Cx, El, Key, Latest, Pixels, Tx, col, el, row, text};
 use std::sync::Arc;
