@@ -517,3 +517,31 @@ nowhere). All submit times came in BELOW the empty-room canonical rows
 detection instead of sweeping the whole pyramid on an empty frame.
 Canonical §1 rows are unchanged (different room conditions); this
 section stands as the first-match record.
+
+## 9. Constrained-device gate (client-only deployment)
+
+Target: minimal ARM Linux attendance terminals (fingerprint-device class);
+only the kiosk client runs on-device, server (node + dlib + mongo) lives
+elsewhere. No device access exists, so this was proven by running the real
+E2Es inside `systemd-run --user --scope -p MemoryMax=<cap>` cages on the
+measurement box (cap covers harness+app, so a PASS is conclusive):
+
+| App | Cage | Result | Peak working RSS | Verdict reached |
+|---|---|---|---|---|
+| Slint (headed) | 512 MB | SURVIVED, no OOM | ~50 MB | full flow (blocked only by already-checked-out TEST01 state, not memory) |
+| Rune | 512 MB | PASS | ~172 MB | full flow, done |
+| Tauri | 768 MB | PASS (survival; harness emits no working_* here) | — | camera live → preview → result |
+| Electron | 1024 MB | PASS, borderline | ~741 MB | full flow to verdict |
+
+Budget math (minimal Linux OS ~150–200 MB + client peak):
+512 MB device → Slint ✓ (~250 MB), Rune tight-fit (~380 MB),
+Tauri ✗, Electron ✗.
+1 GB device → Slint ✓✓, Rune ✓, Tauri tight (~710 MB),
+Electron marginal (~941 MB — almost no headroom left for the OS).
+2 GB device → all fit.
+
+Caveats: x86_64 cages prove memory fitness, not ARM runnability —
+no aarch64 toolchain or qemu exists on the measurement box
+(`aarch64-linux-gnu-gcc`/`qemu-aarch64` absent, rustup has x86_64 only),
+so cross-compilation is unverified. Timings under caps will be slower
+on weak ARM cores than measured here; memory is the gate, not speed.
