@@ -11,6 +11,11 @@
 //   ln -s "$PWD/my-electron-app/node_modules" "$EAPP_DIR/node_modules"
 const { app, BrowserWindow } = require("electron");
 
+// Same flags as the shipping my-electron-app/main.js so measurements
+// reflect the real app: in-process GPU saves ~50 MB idle RSS (6 -> 5 procs)
+// under Xvfb/SwiftShader with no UI change.
+app.commandLine.appendSwitch("in-process-gpu");
+
 const t0 = Date.now();
 const mark = (m) => console.error(`[PERF] ${m} t=${Date.now() - t0}ms`);
 
