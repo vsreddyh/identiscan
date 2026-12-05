@@ -1,0 +1,18 @@
+# Compat validation image: Arch base (glibc 2.44, matches TommyAngelo host).
+# The Debian-slim image proved the point that Arch-built binaries need newer
+# glibc; THIS image runs the actual survive/OOM checks with identical caps.
+FROM archlinux:base
+
+RUN pacman -Sy --needed --noconfirm fontconfig freetype2 python vulkan-icd-loader vulkan-swrast >/dev/null 2>&1 \
+ && pacman -Scc --noconfirm >/dev/null 2>&1; rm -rf /var/cache/pacman/pkg/*
+
+WORKDIR /app
+COPY rune-attendance-app/target/release/identiscan-rune /app/identiscan-rune
+COPY slint-attendance-app/target/release/identiscan-slint /app/identiscan-slint
+COPY tauri-attendance-app/target/release/identiscan-tauri /app/identiscan-tauri
+COPY tools/validate-stub.py /app/validate-stub.py
+
+RUN chmod +x /app/identiscan-rune /app/identiscan-slint /app/identiscan-tauri \
+ && ls -lh /app/
+
+ENTRYPOINT ["/bin/bash"]

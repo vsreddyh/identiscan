@@ -1,0 +1,27 @@
+# Identiscan small-box validation image (TommyAngelo).
+# Reuses prebuilt release binaries from THIS machine — no cargo build inside.
+# One image, run SEQUENTIALLY with --memory caps, never parallel.
+FROM debian:stable-slim
+
+# Minimal runtime deps:
+#  - slint binary needs fontconfig/freetype stack (ldd-verified)
+#  - rune binary is static (libc only)
+#  - tauri binary intentionally NOT satisfied here (needs webkit2gtk/gtk3,
+#    ~500MB stack) — its failure mode in slim IS the small-box verdict.
+#  - python3 for the backend-stub contract test (no mongo, no node).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends \
+      libfontconfig1 libfreetype6 libpng16-16 libexpat1 libuuid1 \
+      ca-certificates python3 \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+COPY rune-attendance-app/target/release/identiscan-rune /app/identiscan-rune
+COPY slint-attendance-app/target/release/identiscan-slint /app/identiscan-slint
+COPY tauri-attendance-app/target/release/identiscan-tauri /app/identiscan-tauri
+COPY tools/validate-stub.py /app/validate-stub.py
+
+RUN chmod +x /app/identiscan-rune /app/identiscan-slint /app/identiscan-tauri \
+ && ls -lh /app/
+
+ENTRYPOINT ["/bin/bash"]
