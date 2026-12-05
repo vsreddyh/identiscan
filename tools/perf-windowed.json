@@ -65,31 +65,54 @@
   "electron": {
    "camera_note": "REAL /dev/video0 via CDP click after videoWidth>0 wait (no fake device in final run)",
    "capture_click_to_preview_s": 0.5,
-   "enter_to_camera_s": 0.3,
+   "enter_to_camera_s": "0.01-0.3 (CDP click; backend warm)",
    "result": "No face found (empty room; full stack incl. real dlib)",
    "submit_click_to_result_s": [
     3.53,
     2.01
    ],
-   "submit_note": "first run 3.5s (cold renderer/V8 warmup), repeat 2.0s; backend itself ~1.1s, rest is CDP poll + render"
+   "submit_note": "first run 3.5s (cold renderer/V8 warmup), repeat 2.0s; backend itself ~1.1s, rest is CDP poll + render",
+   "submit_to_result_s": [
+    3.53,
+    2.01,
+    1.54
+   ],
+   "working_rss_mean_kb": 766252,
+   "working_rss_max_kb": 824760,
+   "working_cpu_mean_pct": 25.67,
+   "working_cpu_max_pct": 109.8,
+   "working_samples": 10,
+   "working_note": "Verify click -> verdict, whole-tree per-poll (6 procs; CPU sum can exceed 100)"
   },
   "rune": {
-   "capture_click_to_preview_s": 1.13,
+   "capture_click_to_preview_s": "1.1-1.8 (1.13 canonical, 1.23/1.39/1.8 evening runs)",
    "capture_note": "real V4L2 open + 350ms settle + 1080p grab + JPEG + downscale + UI (nokhwa standalone: ~1.05s/grab)",
    "enter_to_camera_s": 0.08,
    "preview_label": "1920x1080, 57 KB JPEG",
    "result": "No face found in the first image (empty room; full stack incl. real dlib)",
-   "submit_click_to_result_s": 2.25
+   "submit_click_to_result_s": "2.2-4.1 (2.25 canonical, 4.14 clean rerun; 2x Timeout excluded: harness aim bug, fixed)",
+   "working_rss_mean_kb": 174717,
+   "working_rss_max_kb": 178468,
+   "working_cpu_mean_pct": 35.14,
+   "working_cpu_max_pct": 48.8,
+   "working_samples": 9,
+   "working_note": "Verify Enter -> verdict, whole-tree per-poll; corroborated by 2 prior runs (167-168/178-189 MB, 36-37/77-78% CPU, n=29)"
   },
   "slint": {
    "method": "headless threaded harness (i-slint-backend-testing) + real backend on :5003 + real /dev/video0; no Xvfb",
    "enter_to_camera_s": 0.05,
    "capture_click_to_preview_s": 1.002,
-   "submit_click_to_result_s": 1.453,
+   "submit_click_to_result_s": "1.35-1.45 (1.453 faces-do-not-match, 1.353 no-face)",
    "preview_label": "1920x1080, 98 KB JPEG",
    "jpeg_bytes": 100335,
    "result": "Faces do not match. (real dlib compare; live room frame vs enrolled portrait)",
-   "command": "IDENTISCAN_E2E=1 IDENTISCAN_SERVER=http://localhost:5003 cargo test --release --test e2e -- --nocapture"
+   "command": "IDENTISCAN_E2E=1 IDENTISCAN_SERVER=http://localhost:5003 cargo test --release --test e2e -- --nocapture",
+   "working_rss_mean_kb": 25956,
+   "working_rss_max_kb": 34576,
+   "working_cpu_mean_pct": 2.91,
+   "working_cpu_max_pct": 49.89,
+   "working_samples": 24,
+   "working_note": "Verify invoke -> verdict at 10 Hz sampler thread; HEADLESS test backend (no window/GPU), structurally leaner than windowed clients"
   },
   "tauri": {
    "method": "Xvfb :99 + xdotool (WebKitGTK window, permission allowed), real backend on :5003, real /dev/video0 1920x1080 MJPEG, real dlib Flask :5004",
@@ -101,7 +124,13 @@
    "preview": "1920x1080 live frame (v4l2src negotiates 1920x1080@30; canvas drawImage + toBlob)",
    "result": "No face found in the first image. (empty room; full stack incl. real dlib)",
    "camera": "getUserMedia granted (v4l2src present via user plugin dir + on_permission_request allow)",
-   "harness": "tools/e2e-tauri.py (blue-blob Verify/Capture aim, yellow-countdown live proof, strip-TSV Submit aim, toast/success verdict)"
+   "harness": "tools/e2e-tauri.py (blue-blob Verify/Capture aim, yellow-countdown live proof, strip-TSV Submit aim, toast/success verdict)",
+   "working_rss_mean_kb": 499629,
+   "working_rss_max_kb": 510072,
+   "working_cpu_mean_pct": 64.77,
+   "working_cpu_max_pct": 77.5,
+   "working_samples": 9,
+   "working_note": "Verify click -> verdict, whole-tree per-frame (3 procs: UI + web + network)"
   }
  },
  "env": "CachyOS Linux, x86_64, 12 cores, 15GB RAM, NVMe. Xvfb :99 1280x800 + Mesa lavapipe. System Chromium 157 as Electron 45 (Chromium 156) renderer proxy for headless only; all windowed tests run the real Electron binary.",

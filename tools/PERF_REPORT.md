@@ -117,9 +117,10 @@ comparable render path.
 
 | Step | Electron (CDP clicks) | Rune (xdotool) | Slint (headless harness) | Tauri (Xvfb clicks) |
 |---|---|---|---|---|
-| Enter → camera step (checkRoll round trip) | 0.3 s | 0.08 s | **0.05 s** | 0.41 s (live/countdown at 0.78 s) |
-| Capture click → preview | **0.5 s** (canvas drawImage + toBlob, 1080p) | ~1.1 s (V4L2 open + 350 ms settle + 1080p grab + JPEG + UI; nokhwa standalone ≈ 1.05 s/grab) | 1.00 s (same V4L2 + 350 ms settle + 1080p grab + JPEG + UI) | **0.50 s** (canvas drawImage + toBlob, 1080p) |
-| Submit → result toast | 2.0–3.5 s, “No face found” | ~2.2 s, “No face found in the first image.” | **1.45 s**, “Faces do not match.” | **2.48 s**, “No face found in the first image.” |
+| Enter → camera step (checkRoll round trip) | **0.01–0.3 s** (CDP click, backend warm) | 0.08–0.18 s | 0.05 s | 0.41 s (live/countdown at 0.78 s) |
+| Capture click → preview | **0.5 s** (canvas drawImage + toBlob, 1080p) | 1.1–1.8 s (V4L2 open + 350 ms settle + 1080p grab + JPEG + UI) | 1.00–1.05 s (same V4L2 + 350 ms settle + 1080p grab + JPEG + UI) | **0.50 s** (canvas drawImage + toBlob, 1080p) |
+| Submit → result toast | 1.5–3.5 s, “No face found” (3 runs) | 2.2–4.1 s, “No face found in the first image.” | **1.35–1.45 s**, “Faces do not match.” / “No face found …” | 2.48 s, “No face found in the first image.” |
+| During working flow, Verify→verdict (whole-tree RSS mean/max, CPU mean/max per poll) | 748 / 805 MB, 25.7 / 109.8% (n=10, 6 procs) | 171 / 174 MB, 35.1 / 48.8% (n=9; corroborated n=29) | **25 / 34 MB**, **2.9 / 49.9%** (n=24, headless — no window/GPU) | 488 / 498 MB, 64.8 / 77.5% (n=9, 3 procs) |
 | Preview pixels | 1920×1080 live frame | `1920x1080 · 57 KB` | `1920x1080 · 98 KB` | 1920×1080 live frame (v4l2src negotiates 1920×1080@30 MJPEG) |
 | Camera path | Chromium getUserMedia | nokhwa / V4L2 | nokhwa / V4L2 | WebKitGTK / GStreamer (**v4l2src**, user plugin dir) |
 
@@ -299,6 +300,13 @@ Tauri/Slint track (2026-12-05):
     harness locates it with a screenshot-relative bottom-strip crop +
     tesseract TSV word boxes (requiring both “submit” and “cancel”) and
     clicks its center.
+11. **Rune E2E submit aimed at the room, not the button (HARNESS FIX).**
+    The raw bbox of all blue pixels locked onto a 175×330 blue region in
+    the live photo twice; the click landed mid-photo and the countdown
+    expired into Timeout (9.88 s, 9.71 s). Fixed with the same shape
+    filter: dense-blue runs 18–90 px tall, ≥45 px wide, aspect ≥ 1.2,
+    lowest wins. Clean rerun: submit→verdict 4.14 s, real dlib “No face
+    found in the first image.”
 
 ## 5. Reproduce
 
