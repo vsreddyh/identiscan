@@ -12,12 +12,6 @@ use slint::{Image, Rgba8Pixel, SharedPixelBuffer, SharedString, Weak};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-// mimalloc replaces the system allocator process-wide (lower fragmentation,
-// often faster). Lives in the lib so the app binary AND the threaded E2E
-// test binary measure the same allocator. No unsafe code on our side.
-#[global_allocator]
-static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
-
 slint::include_modules!();
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
