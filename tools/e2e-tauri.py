@@ -299,12 +299,12 @@ while time.time() < t_end:
 
     if success:
         t_result = time.time()
-        events.append({"ev": "success box", "t_s": round(t - t_enter, 2)})
+        events.append({"ev": "success box", "t_s": round(t, 2)})
         print("success box", flush=True)
         break
     if toast:
         t_result = time.time()
-        events.append({"ev": "toast", "t_s": round(t - t_enter, 2),
+        events.append({"ev": "toast", "t_s": round(t, 2),
                        "state": state})
         print("toast in state", state, flush=True)
         break
@@ -352,7 +352,7 @@ while time.time() < t_end:
                 label = "submit"
         if label != last_button:
             events.append({"ev": "button label change", "text": label,
-                           "t_s": round(t - t_enter, 2)})
+                           "t_s": round(t, 2)})
             last_button = label
             print("button now:", label, flush=True)
         if "submit" in label:
@@ -372,7 +372,7 @@ while time.time() < t_end:
         if ("capture" in label and t_capture is not None
                 and time.time() - t_capture > 3.0 and capture_retries < 2):
             events.append({"ev": "capture retry", "text": label,
-                           "t_s": round(t - t_enter, 2)})
+                           "t_s": round(t, 2)})
             click(a["cx"], a["cy"])
             t_capture = time.time()
             capture_retries += 1
@@ -448,10 +448,14 @@ res["stages"]["camera_capability"] = {
     "verify_to_camera_s": delta(t_enter, t_camera),
     "verify_to_error_s": first_toast,
     "evidence": toast_txt or ("toast pixels" if toast_pixels else None),
-    "reason": ("WebKitGTK's GStreamer has no v4l2src plugin (only a PipeWire "
-               "source, and no PipeWire daemon), so getUserMedia cannot open "
-               "/dev/video0 even though the node exists")
-              if camera_unavailable else None,
+    "reason": (None if not camera_unavailable else
+               ("v4l2src is present, so WebKitGTK denied getUserMedia before "
+                "opening the device: the media permission request is not "
+                "handled/allowed by the Tauri app")
+               if res["pre"]["v4l2src"] == "present" else
+               ("WebKitGTK's GStreamer has no v4l2src plugin, so "
+                "getUserMedia cannot open /dev/video0 even though the node "
+                "exists")),
 }
 markers = res["stages"].setdefault("final_markers", [])
 if camera_unavailable:
