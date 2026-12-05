@@ -95,3 +95,12 @@ Matching uses dlib's ResNet embedding via the `face_recognition` package
 (99.38% on LFW, per the model publisher — no in-repo evaluation).
 First detected face only, Euclidean distance threshold 0.6
 (`flaskapp/face_recog_api.py:35-40`).
+
+## Client UI screenshots
+
+| Client | Screenshot |
+|---|---|
+| Slint (dark theme) | ![Slint client — dark theme](docs/screenshots/slint.png) |
+| Rune (CS101 active) | ![Rune client — CS101 active](docs/screenshots/rune.png) |
+| Tauri (light) | ![Tauri client — light theme](docs/screenshots/tauri.png) |
+| Electron (Chromium) | ![Electron client — Chromium](docs/screenshots/electron.png) |
