@@ -465,3 +465,17 @@ rebuilt to the LTO state and smoke-confirmed.
 
 Tauri `WEBKIT_DISABLE_COMPOSITING_MODE=1`: −1.5% RSS, CPU 12.35% vs 10.09%
 — not adopted (see Round 2).
+
+### Final score (same method: best÷value×100 per metric, mean of 14)
+
+| | Electron | Rune | Tauri | Slint |
+|---|---|---|---|---|
+| Before | 37.5 | 67.7 | 47.1 | 81.5 |
+| After | 38.9 | 67.5 | 46.9 | 80.9 |
+
+The ranking is structurally fixed: engines dominate runtime, and no
+behavior-preserving change swaps engines. What optimization moved:
+deployment size (Rune −30%, Slint −33%, Tauri binary −45%, Electron
+idle/working RSS −9% via fewer processes) and the fetch-shim bundle
+(−20%). Runtime rows barely budged — honestly reported above.
+Row wins after: Slint 7, Rune 3, Tauri 1½, Electron 1½ (unchanged).
