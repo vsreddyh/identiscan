@@ -106,7 +106,7 @@
    "preview_label": "1920x1080, 98 KB JPEG",
    "jpeg_bytes": 100335,
    "result": "No face found in the first image. (empty room, headed; earlier headless run: Faces do not match.)",
-   "command": "IDENTISCAN_E2E=1 IDENTISCAN_SERVER=http://localhost:5003 cargo test --release --test e2e -- --nocapture",
+   "command": "DISPLAY=:99 IDENTISCAN_E2E=1 IDENTISCAN_E2E_HEADED=1 IDENTISCAN_SERVER=http://localhost:5003 cargo test --release --test e2e -- --nocapture",
    "working_rss_mean_kb": 116181,
    "working_rss_max_kb": 129724,
    "working_cpu_mean_pct": 15.84,
@@ -333,7 +333,7 @@
  "benchmark_run": {
   "date": "2026-12-05",
   "services": "mongodb-memory-server + node backend :5003 + dlib Flask :5004 (faceenv), seeded TEST01",
-  "note": "Tauri/Slint track re-measured after fixing two production bugs found by these benchmarks (Tauri custom-protocol, Slint lock inversion)."
+  "note": "Tauri/Slint track re-measured after fixing three production bugs found by these benchmarks (Tauri custom-protocol, Slint lock inversion, Tauri on_permission_request allow)."
  },
  "bugs_found_and_fixed": [
   "Tauri release binary navigated to devUrl (http://localhost:1420) because tauri lacked the custom-protocol feature -> blank connection-refused page; added feature and rebuilt.",
