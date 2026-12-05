@@ -31,19 +31,19 @@
     ]
    },
    "rune": {
-    "own_tree_bytes": 58569368,
+    "own_tree_bytes": 39991376,
     "sys_libs_count": 4,
     "sys_libs_bytes": 4019168,
-    "total_bytes": 62588536,
-    "total_mib": 59.69,
+    "total_bytes": 44010544,
+    "total_mib": 41.97,
     "own_file": "identiscan-rune 58.6 MB, self-contained (libc/libm/libgcc/ld only)"
    },
    "tauri": {
-    "own_tree_bytes": 11687928,
+    "own_tree_bytes": 6427048,
     "sys_libs_count": 143,
     "sys_libs_bytes": 285339192,
-    "total_bytes": 297027120,
-    "total_mib": 283.27,
+    "total_bytes": 291766240,
+    "total_mib": 278.25,
     "top_sys": [
      "libwebkit2gtk 94.0 MiB",
      "libjavascriptcoregtk 38.7 MiB",
@@ -52,13 +52,14 @@
     "dlopen_caveat": "GStreamer plugins not in ldd closure: system dir 17.2 MB + user v4l2src/good plugins 8.5 MB"
    },
    "slint": {
-    "own_tree_bytes": 33450248,
+    "own_tree_bytes": 22490832,
     "sys_libs_count": 12,
     "sys_libs_bytes": 6885168,
-    "total_bytes": 40335416,
-    "total_mib": 38.47,
+    "total_bytes": 29376000,
+    "total_mib": 28.02,
     "own_file": "identiscan-slint 33.5 MB (freetype/fontconfig/png/z only)"
-   }
+   },
+   "build": "thin LTO + codegen-units=1 + strip=symbols (opt/kiosk-quick-wins d3e74ae); validated by full E2E on all four (features intact)"
   }
  },
  "e2e_client_perceived": {
@@ -100,19 +101,19 @@
   },
   "slint": {
    "method": "HEADED winit window under Xvfb :99 (IDENTISCAN_E2E_HEADED=1) + real backend on :5003 + real /dev/video0; same threaded driver flow",
-   "enter_to_camera_s": 0.05,
+   "enter_to_camera_s": "0.05-0.10 (in-process key dispatch)",
    "capture_click_to_preview_s": "1.00-1.42 (1.002/1.053 headless, 1.419 headed)",
    "submit_click_to_result_s": "1.35-1.46 (1.453/1.353 headless, 1.452 headed)",
    "preview_label": "1920x1080, 98 KB JPEG",
    "jpeg_bytes": 100335,
    "result": "No face found in the first image. (empty room, headed; earlier headless run: Faces do not match.)",
    "command": "DISPLAY=:99 IDENTISCAN_E2E=1 IDENTISCAN_E2E_HEADED=1 IDENTISCAN_SERVER=http://localhost:5003 cargo test --release --test e2e -- --nocapture",
-   "working_rss_mean_kb": 116181,
-   "working_rss_max_kb": 129724,
-   "working_cpu_mean_pct": 15.84,
-   "working_cpu_max_pct": 99.87,
-   "working_samples": 29,
-   "working_note": "HEADED winit window: Verify invoke -> verdict at 10 Hz sampler thread (test binary embeds the app)"
+   "working_rss_mean_kb": 49350,
+   "working_rss_max_kb": 61456,
+   "working_cpu_mean_pct": 9.15,
+   "working_cpu_max_pct": 49.93,
+   "working_samples": 12,
+   "working_note": "software-renderer default via in-code SLINT_BACKEND (no env override); stub verdict run, same method"
   },
   "tauri": {
    "method": "Xvfb :99 + xdotool (WebKitGTK window, permission allowed), real backend on :5003, real /dev/video0 1920x1080 MJPEG, real dlib Flask :5004",
@@ -148,10 +149,11 @@
  },
  "idle_30s_10hz": {
   "electron": {
-   "cpu_mean_pct": 5.33,
-   "nproc": 6,
-   "rss_max_kb": 609840,
-   "rss_mean_kb": 606803
+   "cpu_mean_pct": 3.51,
+   "nproc": 5,
+   "rss_max_kb": 551760,
+   "rss_mean_kb": 551088,
+   "note": "in-process-gpu flag (was 6 procs, 606803/609840 KB, 5.33%)"
   },
   "rune": {
    "cpu_mean_pct": 1.66,
@@ -166,17 +168,19 @@
    "rss_mean_kb": 436380
   },
   "slint": {
-   "cpu_mean_pct": 0.95,
+   "cpu_mean_pct": 0.33,
    "nproc": 1,
-   "rss_max_kb": 143232,
-   "rss_mean_kb": 143232
+   "rss_max_kb": 26556,
+   "rss_mean_kb": 26556,
+   "note": "software renderer default (SLINT_BACKEND unset -> winit-software); was 143232/143232 KB, 0.95% with FemtoVG-GL"
   }
  },
  "interaction_typing_enter_10s": {
   "electron": {
-   "cpu_mean_pct": 1.63,
-   "rss_max_kb": 618048,
-   "rss_mean_kb": 616665
+   "cpu_mean_pct": 1.28,
+   "rss_max_kb": 562236,
+   "rss_mean_kb": 560866,
+   "note": "in-process-gpu flag (was 616665/618048 KB, 1.63%)"
   },
   "rune": {
    "cpu_mean_pct": 0.8,
@@ -191,11 +195,11 @@
    "note": "typed CS101 + Enter -> backend-independent error toast; whole PID tree sampled at 10 Hz"
   },
   "slint": {
-   "cpu_mean_pct": 1.6,
+   "cpu_mean_pct": 0.2,
    "nproc": 1,
-   "rss_max_kb": 147528,
-   "rss_mean_kb": 147500,
-   "note": "typed CS101 + Enter under Xvfb (xdotool worked in this run); error toast shown"
+   "rss_max_kb": 29292,
+   "rss_mean_kb": 29290,
+   "note": "software renderer default (was 147500/147528 KB, 1.6%)"
   }
  },
  "server_side_curl": {

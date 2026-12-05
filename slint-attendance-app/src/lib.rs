@@ -501,6 +501,13 @@ fn submit_attendance(state: &Shared) {
 }
 
 pub fn build_app() -> Result<(AppWindow, Shared), slint::PlatformError> {
+    // Default to the software renderer on GPU-less hosts: softbuffer
+    // instead of GL-on-CPU (llvmpipe) measured ~5x less idle RSS
+    // (140 -> 26 MB) and ~half the working CPU with identical timings.
+    // Respects an explicitly set SLINT_BACKEND (e.g. real-GPU machines).
+    if std::env::var_os("SLINT_BACKEND").is_none() {
+        std::env::set_var("SLINT_BACKEND", "winit-software");
+    }
     let ui = AppWindow::new()?;
     let server = server_url();
     let state: Shared = Arc::new(Mutex::new(App {

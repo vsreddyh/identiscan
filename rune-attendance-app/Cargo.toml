@@ -37,3 +37,12 @@ accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "fd705e10
 accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "fd705e10b350c15dac226e8d6280807adc5d7636" }
 accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "fd705e10b350c15dac226e8d6280807adc5d7636" }
 accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "fd705e10b350c15dac226e8d6280807adc5d7636" }
+
+# Optimization pass (behavior-preserving): thin LTO + single codegen unit
+# for smaller/faster binaries, symbol stripping (no debuginfo shipped
+# anyway). panic=abort deliberately NOT set: rune relies on catching
+# panics across crates (panic_recovery), which abort would break.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

@@ -42,12 +42,12 @@ dropped, zero unresolved):
 | Deployment footprint (measured) | Own tree | System libs (count) | **Total** |
 |---|---|---|---|
 | Electron (bundled Chromium) | 274.3 MiB (dist dir) | 95.2 MiB (93) | **369.5 MiB** |
-| Rune (self-contained single file) | 55.9 MiB | 3.8 MiB (4: libc/libm/libgcc/ld) | **59.7 MiB** |
-| Tauri (binary + system WebKitGTK) | 11.1 MiB | 272.1 MiB (143: libwebkit2gtk 94 + libjavascriptcoregtk 39 + libicudata 32 + …) | **283.3 MiB** |
-| Slint (binary + font libs) | 31.9 MiB | 6.6 MiB (12: freetype/fontconfig/png/z + libc) | **38.5 MiB** |
+| Rune (self-contained single file) | 38.1 MiB | 3.8 MiB (4: libc/libm/libgcc/ld) | **42.0 MiB** |
+| Tauri (binary + system WebKitGTK) | 6.1 MiB | 272.1 MiB (143: libwebkit2gtk 94 + libjavascriptcoregtk 39 + libicudata 32 + …) | **278.3 MiB** |
+| Slint (binary + font libs) | 21.5 MiB | 6.6 MiB (12: freetype/fontconfig/png/z + libc) | **28.0 MiB** |
 
 So with the engine cost included, Slint is the lightest deployment
-(**38.5 MiB**), then Rune (59.7 MiB), then Tauri (283.3 MiB — the system
+(**28.0 MiB** post-LTO), then Rune (42.0 MiB), then Tauri (278.3 MiB — the system
 WebKitGTK stack dominates), then Electron (369.5 MiB). Caveat: `ldd`
 misses `dlopen`'d plugins — for Tauri that is the GStreamer system dir
 (17.2 MiB) plus the user-dir `gst-plugins-good` set (8.5 MiB).
@@ -73,8 +73,8 @@ Rune's cold runs are strikingly consistent (no JIT warmup curve to climb).
 
 | | Electron (6 procs) | Rune (1 proc) | Tauri (3 procs) | Slint (1 proc) |
 |---|---|---|---|---|
-| RSS mean / max | 607 / 610 MB | 152 / 153 MB, flat | 426 / 430 MB | **140 / 140 MB**, flat |
-| CPU mean | 5.3 % (SwiftShader compositing under Xvfb) | 1.7 % | 10.1 % (WebKitGTK compositor) | **0.95 %** |
+| RSS mean / max | 551 / 552 MB (in-process GPU; was 607 / 610 MB) | 152 / 153 MB, flat | 426 / 430 MB | **26 / 26 MB**, flat (software renderer; was 140 / 140 MB GL) |
+| CPU mean | 3.5 % (SwiftShader compositing under Xvfb) | 1.7 % | 10.1 % (WebKitGTK compositor) | **0.33 %** |
 
 Tauri runs 3 processes (WebKit web process + network process + UI) versus
 Electron's 6, but its idle CPU is the highest of the four: WebKitGTK's
@@ -85,8 +85,8 @@ windowed client by both memory and CPU.
 
 | | Electron | Rune | Tauri | Slint |
 |---|---|---|---|---|
-| RSS mean / max | 617 / 618 MB | 161 / 161 MB | 432 / 433 MB | **144 / 144 MB** |
-| CPU mean | 1.6 % | **0.8 %** | 3.8 % | 1.6 % |
+| RSS mean / max | 561 / 562 MB (in-process GPU; was 617 / 618 MB) | 161 / 161 MB | 432 / 433 MB | **29 / 29 MB** (software renderer) |
+| CPU mean | 1.3 % | 0.8 % | 3.8 % | **0.2 %** |
 
 Interaction is type `CS101` + Enter, which fails checkRoll and shows the
 error toast in every client. This keeps the measurement backend-independent
@@ -122,7 +122,7 @@ comparable render path.
 | Enter → camera step (checkRoll round trip) | **0.01–0.3 s** (CDP click, backend warm) | 0.08–0.18 s | 0.05 s | 0.41 s (live/countdown at 0.78 s) |
 | Capture click → preview | **0.5 s** (canvas drawImage + toBlob, 1080p) | 1.1–1.8 s (V4L2 open + 350 ms settle + 1080p grab + JPEG + UI) | 1.00–1.42 s (same V4L2 + 350 ms settle + 1080p grab + JPEG + UI; 1.42 headed) | **0.50 s** (canvas drawImage + toBlob, 1080p) |
 | Submit → result toast | 1.5–3.5 s, “No face found” (3 runs) | 2.2–4.1 s, “No face found in the first image.” | **1.35–1.46 s**, “Faces do not match.” / “No face found …” | 2.48 s, “No face found in the first image.” |
-| During working flow, Verify→verdict (whole-tree RSS mean/max, CPU mean/max) | 748 / 805 MB, 25.7 / 109.8% (n=10, 6 procs) | 171 / 174 MB, 35.1 / **48.8%** (n=9; corroborated n=29) | **116 / 130 MB**, **15.8%** / 99.9% (n=29, headed winit window) | 488 / 498 MB, 64.8 / 77.5% (n=9, 3 procs) |
+| During working flow, Verify→verdict (whole-tree RSS mean/max, CPU mean/max) | 748 / 805 MB, 25.7 / 109.8% (n=10, 6 procs) | 171 / 174 MB, 35.1 / **48.8%** (n=9; corroborated n=29) | **49 / 61 MB**, **9.2%** / 49.9% (n=12, software renderer; stub verdict) | 488 / 498 MB, 64.8 / 77.5% (n=9, 3 procs) |
 | Preview pixels | 1920×1080 live frame | `1920x1080 · 57 KB` | `1920x1080 · 98 KB` | 1920×1080 live frame (v4l2src negotiates 1920×1080@30 MJPEG) |
 | Camera path | Chromium getUserMedia | nokhwa / V4L2 | nokhwa / V4L2 | WebKitGTK / GStreamer (**v4l2src**, user plugin dir) |
 
@@ -183,7 +183,7 @@ finder used for Verify/Capture.
 Tauri sits on the opposite end from Rune/Slint: it keeps the full React + DOM
 + browser-engine cost but swaps Chromium for the system WebKitGTK. That shows
 up as Electron-like memory (426 MB) with a 3-process tree, while Slint's
-native state machine and element tree land at 140 MB and 0.95 % idle CPU.
+native state machine and element tree land at 26 MB and 0.33 % idle CPU (software renderer).
 
 ## 3. Environment caveats (read before quoting numbers)
 
@@ -395,3 +395,153 @@ extracted to `~/.local/share/gstreamer-1.0/plugins`. (2) the release binary
 must contain the `on_permission_request` allow-list — WebKitGTK auto-denies
 otherwise. Slint and Rune bypass GStreamer via nokhwa/V4L2 and work
 regardless.
+
+## 7. Optimization pass (`opt/kiosk-quick-wins`)
+
+Features and flow frozen; only behavior-preserving changes. Baseline is §1.
+
+### Round 1 — release build flags (thin LTO + `codegen-units = 1` + `strip = "symbols"`)
+
+Same `[profile.release]` in all three Rust crates. `panic = "abort"`
+deliberately excluded: Rune catches panics across crates
+(`panic_recovery`), which abort would break. No source changes at all.
+
+| Binary | Before | After | Δ |
+|---|---|---|---|
+| Rune | 58,569,368 (55.9 MiB) | 39,991,376 (38.1 MiB) | **−31.7%** |
+| Slint | 33,450,248 (31.9 MiB) | 22,490,832 (21.5 MiB) | **−32.8%** |
+| Tauri | 11,687,928 (11.1 MiB) | 6,427,048 (6.1 MiB) | **−45.0%** |
+
+Deployment totals move to Rune 42.0, Slint 28.0, Tauri 278.3 MiB (system
+WebKitGTK still dominates Tauri; the binary itself nearly halved).
+Build cost (12-core, `nice -n 15 -j4`): Rune 6m10s, Slint 3m19s, Tauri 1m55s.
+
+Validation: full E2E on all four LTO binaries — camera → preview → result,
+`status: done` everywhere, zero flow changes. Capture→preview times
+(purely local, backend-independent) corroborate §1: Electron 0.52,
+Rune 1.27, Tauri 0.49, Slint 1.00 s. Working-phase resources also
+corroborate §1 within run variance (Electron 754/813 MB, Rune 176/187 MB,
+Tauri 477/498 MB, Slint 106/117 MB).
+Caveat: the dlib face service was absent for this validation run, so a
+protocol-compatible stub answered `compare` instantly — submit→verdict
+times from that run (0.05–0.52 s) measure client+network only and are NOT
+§1 replacements. Smoke spawn→mapped (bare launch, no backend):
+Rune 92, Slint 202, Tauri 194 ms.
+
+### Round 2 — Electron in-process GPU (adopted), Tauri compositing flag (rejected)
+
+Electron: `app.commandLine.appendSwitch("in-process-gpu")` in both the
+shipping `my-electron-app/main.js` and the instrumented `tools/eapp-perf-main.js`.
+Windowed re-measure (same harness): idle 551/552 MB (was 607/610),
+CPU 3.5% (was 5.3%), 5 processes (was 6); interaction 561/562 MB
+(was 617/618), CPU 1.3% (was 1.6%). Full E2E green with a real verdict
+path (stub face service: verdict content "No face found" is stub-shaped,
+flow intact). Trade-off: a GPU-process crash now takes down the app
+instead of falling back — acceptable under Xvfb/SwiftShader where no
+real GPU work exists.
+
+Tauri `WEBKIT_DISABLE_COMPOSITING_MODE=1` tested and REJECTED: 30 s idle
+gave RSS 429,573 KB vs 436,380 (−1.5%) but CPU 12.35% vs 10.09% (startup-
+weighted decay 41.6→4.3; steady state ≈6–7%). No code change: marginal
+RSS for no CPU win plus rendering-path risk.
+
+Also validated in this round: the fetch shim end-to-end (checkRoll →
+camera → capture → preview → submit → toast all green on the LTO
+Electron build; capture 0.53 s matches §1).
+
+### Round 3 — rejected: Electron single-process, mimalloc, Tauri compositing
+
+Electron `--single-process` (would merge 5 procs into 1): instant SIGTRAP
+core dump before first paint (`window-created` logged, never
+`did-finish-load`). The remaining processes do not merge this way on
+Electron 45. Rejected on stability grounds — no second chances for a flag
+that kills the kiosk at boot.
+
+mimalloc as global allocator (Rune + Slint), then reverted: Rune working
+RSS max 178,468 → 223,860 KB (+25%), mean +20%, CPU up, binary +208 KB —
+eager per-thread arenas misfit the short-burst flow. Slint flat on
+RSS/CPU for +169 KB binary. No-earn-no-ship: reverted in full, binaries
+rebuilt to the LTO state and smoke-confirmed.
+
+Tauri `WEBKIT_DISABLE_COMPOSITING_MODE=1`: −1.5% RSS, CPU 12.35% vs 10.09%
+— not adopted (see Round 2).
+
+### Final score (same method: best÷value×100 per metric, mean of 14)
+
+| | Electron | Rune | Tauri | Slint |
+|---|---|---|---|---|
+| Before | 37.5 | 67.7 | 47.1 | 81.5 |
+| After | 38.9 | 67.5 | 46.9 | 80.9 |
+
+The ranking is structurally fixed: engines dominate runtime, and no
+behavior-preserving change swaps engines. What optimization moved:
+deployment size (Rune −30%, Slint −33%, Tauri binary −45%, Electron
+idle/working RSS −9% via fewer processes) and the fetch-shim bundle
+(−20%). Runtime rows barely budged — honestly reported above.
+Row wins after: Slint 9, Rune 2, Tauri 2½, Electron ½. Others' scores fell
+only because Slint's new lows reset the best-per-row denominator — their
+absolute numbers all improved (see rounds above).
+
+### Round 4 — Slint software renderer default (adopted)
+
+`SLINT_BACKEND=winit-software` (env) tested first: idle 140→26 MB,
+working 116→43 MB, CPU nearly halved, E2E green with identical timings.
+Adopted as the in-code default in `build_app()` (respects an explicit
+`SLINT_BACKEND`, so real-GPU machines can opt back into GL):
+official idle 26,556 KB / 0.33%, interaction 29,290 KB / 0.20%,
+headed E2E working 49,350/61,456 KB, CPU 9.15/49.93% (stub verdict run).
+No GL/llvmpipe/LLVM mappings in the process anymore (was: EGL +
+libLLVM + libgallium via FemtoVG-GL). Binary unchanged (~22.5 MB):
+the GL backends stay linked (feature surgery would need a Slint fork)
+but are never loaded — deployment footprint unchanged, RSS transformed.
+
+## 8. Live-fire test (first positive match, 2026-12-05 night)
+
+Operator in front of `/dev/video0`; face enrolled as TEST01 from a live
+1080p capture; real dlib Flask on :5004. Each app ran its stock E2E with
+a morning check-in armed (check-out branch needs one). All four matched —
+zero "No face found" verdicts:
+
+| App | Verdict | submit→result |
+|---|---|---|
+| Tauri | "Attendance marked successfully!" (green success box) | 1.587 s |
+| Rune | "Checkout successful" | 1.42 s |
+| Electron | "Attendance marked" | 1.03 s |
+| Slint | step=Success, result "success" | 1.005 s |
+
+Tauri hit the check-in branch, the other three the check-out branch
+(time-of-day logic in `backend/controllers/mark.js`; both require a real
+dlib match — a mismatch 400s as "Faces do not match", which appeared
+nowhere). All submit times came in BELOW the empty-room canonical rows
+(§1: 1.35–3.5 s): with a face present, dlib's HOG scan terminates on
+detection instead of sweeping the whole pyramid on an empty frame.
+Canonical §1 rows are unchanged (different room conditions); this
+section stands as the first-match record.
+
+## 9. Constrained-device gate (client-only deployment)
+
+Target: minimal ARM Linux attendance terminals (fingerprint-device class);
+only the kiosk client runs on-device, server (node + dlib + mongo) lives
+elsewhere. No device access exists, so this was proven by running the real
+E2Es inside `systemd-run --user --scope -p MemoryMax=<cap>` cages on the
+measurement box (cap covers harness+app, so a PASS is conclusive):
+
+| App | Cage | Result | Peak working RSS | Verdict reached |
+|---|---|---|---|---|
+| Slint (headed) | 512 MB | SURVIVED, no OOM | ~50 MB | full flow (blocked only by already-checked-out TEST01 state, not memory) |
+| Rune | 512 MB | PASS | ~172 MB | full flow, done |
+| Tauri | 768 MB | PASS (survival; harness emits no working_* here) | — | camera live → preview → result |
+| Electron | 1024 MB | PASS, borderline | ~741 MB | full flow to verdict |
+
+Budget math (minimal Linux OS ~150–200 MB + client peak):
+512 MB device → Slint ✓ (~250 MB), Rune tight-fit (~380 MB),
+Tauri ✗, Electron ✗.
+1 GB device → Slint ✓✓, Rune ✓, Tauri tight (~710 MB),
+Electron marginal (~941 MB — almost no headroom left for the OS).
+2 GB device → all fit.
+
+Caveats: x86_64 cages prove memory fitness, not ARM runnability —
+no aarch64 toolchain or qemu exists on the measurement box
+(`aarch64-linux-gnu-gcc`/`qemu-aarch64` absent, rustup has x86_64 only),
+so cross-compilation is unverified. Timings under caps will be slower
+on weak ARM cores than measured here; memory is the gate, not speed.
