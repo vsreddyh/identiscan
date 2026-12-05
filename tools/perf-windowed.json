@@ -243,7 +243,7 @@
     "pipewire_daemon": "not running",
     "tauri_webview": "WebKitGTK 2.54.2 (GStreamer getUserMedia path)",
     "observed": "Tauri verify -> camera step in 0.11 s, then toast \"Could not access camera. Please check permissions.\"",
-    "conclusion": "Not a port bug: WebKitGTK needs the gst v4l2src plugin (gstreamer-plugins-good) or a PipeWire daemon to open /dev/video0. Slint/Rune use nokhwa/V4L2 directly and capture 1920x1080 on the same host."
+    "conclusion": "Not a port bug: WebKitGTK needs the gst v4l2src plugin (gst-plugins-good on Arch; gstreamer1.0-plugins-good on Debian/Ubuntu) or a PipeWire daemon to open /dev/video0. Slint/Rune use nokhwa/V4L2 directly and capture 1920x1080 on the same host."
   },
   "benchmark_run": {
     "date": "2026-12-05",

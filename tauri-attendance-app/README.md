@@ -40,8 +40,8 @@ build.
 
 The React bundle calls `navigator.mediaDevices.getUserMedia`, so capture
 goes through WebKitGTK → GStreamer, not V4L2 directly. WebKitGTK needs the
-GStreamer `v4l2src` plugin (Arch: `gstreamer-plugins-good`) or a running
-PipeWire daemon:
+GStreamer `v4l2src` plugin (Arch: `gst-plugins-good`; Debian/Ubuntu:
+`gstreamer1.0-plugins-good`) or a running PipeWire daemon:
 
 ```sh
 gst-inspect-1.0 v4l2src   # must print an element, not "No such element"

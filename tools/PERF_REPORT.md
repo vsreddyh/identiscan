@@ -136,8 +136,9 @@ this host:
 | On-screen evidence | “Could not access camera. Please check permissions.” (toast OCR + 16 k pink/812 dark-red px) |
 
 So WebKitGTK cannot open the camera here even though the device node is
-healthy. Installing the distro `gstreamer-plugins-good` package (which ships
-`v4l2src`) or running a PipeWire daemon should unblock it; that is untested
+healthy. Installing the distro `gst-plugins-good` package (which ships
+`v4l2src`; on Debian/Ubuntu the package is `gstreamer1.0-plugins-good`) or
+running a PipeWire daemon should unblock it; that is untested
 in this environment. The E2E records the reachable path honestly
 (`enter-roll → checkRoll 200 → camera step → camera error`) rather than
 faking a capture.
