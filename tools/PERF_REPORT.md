@@ -56,14 +56,16 @@ misses `dlopen`'d plugins — for Tauri that is the GStreamer system dir
 
 | | Electron | Rune | Tauri | Slint |
 |---|---|---|---|---|
-| Cold (drop_caches + fresh profile, N=3) | **625 / 842 / 624 ms** to `window-shown` | **309 / 313 / 326 ms** to mapped | not re-measured* | not re-measured* |
+| Cold (drop_caches + fresh profile, N=3) | 625 / 842 / 624 ms to `window-shown` | **309 / 313 / 326 ms** to mapped | 444 / 542 / 445 ms to mapped | 438 / 441 / 437 ms to mapped |
 | Warm | 0.65 s mapped; in-app `ready-to-show` 152–444 ms | 0.23–0.24 s mapped | **226 / 228 / 228 ms** mapped | **245 ms** mapped (1 run) |
 | In-app markers | `app-ready` 34–159 ms after `main.js` loads — i.e. markers miss ~400 ms of binary/V8/Chromium init; spawn-relative numbers are the honest ones | headless: GPU init ~59 ms, first frame ~24 ms | no in-app marker needed; spawn → first mapped X window | no in-app marker needed; spawn → first mapped X window |
 
-\* The 2026-12-05 re-run had no `sudo`/`drop_caches`, so Tauri/Slint
-startup is warm-only. Their warm numbers are still directly comparable to
-Rune's warm 0.23–0.24 s: all three are native processes, and the mapped
-window appears before first paint. Electron remains ~2.5–3× slower warm.
+\* Tauri/Slint cold measured 2026-12-05 with root: `sync` + `drop_caches`
+before each run, fresh empty `XDG_DATA_HOME` per Tauri run (WebKit website
+data), Slint stateless. `~/.cache` (fontconfig, Mesa shaders, WebKit disk
+cache) stayed warm, so a true first boot reads slower — especially Tauri.
+Cold/warm ratio: Rune ~1.35×, Slint ~1.8×, Tauri ~2×, Electron ~1× (its
+625/842/624 ms span is run-to-run jitter, not cache).
 
 Rune's cold runs are strikingly consistent (no JIT warmup curve to climb).
 

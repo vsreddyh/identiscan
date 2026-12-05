@@ -280,7 +280,18 @@
   "slint_warm_spawn_to_mapped_ms": [
    245
   ],
-  "native_warm_note": "Tauri/Slint measured warm only in this run (no sudo/drop_caches): spawn -> first mapped window, Xvfb :99."
+  "native_warm_note": "Tauri/Slint measured warm only in this run (no sudo/drop_caches): spawn -> first mapped window, Xvfb :99.",
+  "tauri_cold_spawn_to_mapped_ms": [
+   444,
+   542,
+   445
+  ],
+  "slint_cold_spawn_to_mapped_ms": [
+   438,
+   441,
+   437
+  ],
+  "cold_note": "2026-12-05 with root: sync + echo 3 > drop_caches before each run, fresh empty XDG_DATA_HOME per Tauri run (WebKit website data), Slint stateless; ~/.cache (fontconfig, mesa shaders, WebKit disk cache) left warm, so true first-boot is slower"
  },
  "rerun_final_binary": {
   "note": "re-measured after review fixes (capture_seq, instant-on-error, AppSpec on_key); box under heavy unrelated load (android emulator + ffmpeg), see report",
