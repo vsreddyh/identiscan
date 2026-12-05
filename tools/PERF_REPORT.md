@@ -494,3 +494,26 @@ No GL/llvmpipe/LLVM mappings in the process anymore (was: EGL +
 libLLVM + libgallium via FemtoVG-GL). Binary unchanged (~22.5 MB):
 the GL backends stay linked (feature surgery would need a Slint fork)
 but are never loaded — deployment footprint unchanged, RSS transformed.
+
+## 8. Live-fire test (first positive match, 2026-12-05 night)
+
+Operator in front of `/dev/video0`; face enrolled as TEST01 from a live
+1080p capture; real dlib Flask on :5004. Each app ran its stock E2E with
+a morning check-in armed (check-out branch needs one). All four matched —
+zero "No face found" verdicts:
+
+| App | Verdict | submit→result |
+|---|---|---|
+| Tauri | "Attendance marked successfully!" (green success box) | 1.587 s |
+| Rune | "Checkout successful" | 1.42 s |
+| Electron | "Attendance marked" | 1.03 s |
+| Slint | step=Success, result "success" | 1.005 s |
+
+Tauri hit the check-in branch, the other three the check-out branch
+(time-of-day logic in `backend/controllers/mark.js`; both require a real
+dlib match — a mismatch 400s as "Faces do not match", which appeared
+nowhere). All submit times came in BELOW the empty-room canonical rows
+(§1: 1.35–3.5 s): with a face present, dlib's HOG scan terminates on
+detection instead of sweeping the whole pyramid on an empty frame.
+Canonical §1 rows are unchanged (different room conditions); this
+section stands as the first-match record.
