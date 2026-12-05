@@ -145,6 +145,10 @@ def main():
         "electron_dist_dir_bytes": du_bytes(electron_dist) or None,
         "electron_zip_bytes": next((f.stat().st_size for f in (Path.home() / ".cache" / "electron").rglob("*.zip")), None),
         "rune_binary_bytes": rune_bin.stat().st_size if rune_bin.exists() else None,
+        "tauri_binary_bytes": (ROOT / "tauri-attendance-app" / "target" / "release" / "identiscan-tauri").stat().st_size
+                              if (ROOT / "tauri-attendance-app" / "target" / "release" / "identiscan-tauri").exists() else None,
+        "slint_binary_bytes": (ROOT / "slint-attendance-app" / "target" / "release" / "identiscan-slint").stat().st_size
+                              if (ROOT / "slint-attendance-app" / "target" / "release" / "identiscan-slint").exists() else None,
         "attendance_node_modules_bytes": du_bytes(ROOT / "Attendance_frontend" / "node_modules"),
         "electron_node_modules_bytes": du_bytes(ROOT / "my-electron-app" / "node_modules"),
     }
@@ -345,6 +349,8 @@ def main():
     print(f"| Electron runtime dir (unpacked) | {mb(d['electron_dist_dir_bytes'])} |")
     print(f"| Electron zip (download) | {mb(d['electron_zip_bytes'])} |")
     print(f"| Rune release binary | {mb(d['rune_binary_bytes'])} |")
+    print(f"| Tauri release binary (system WebKitGTK not bundled) | {mb(d['tauri_binary_bytes'])} |")
+    print(f"| Slint release binary (system GTK/GL not bundled) | {mb(d['slint_binary_bytes'])} |")
     print("\n## First-screen render (cold process, one frame, then exit)\n")
     print("| | Chromium headless (Electron's engine, prod bundle) | Rune --snap enter-roll |")
     print("|---|---|---|")

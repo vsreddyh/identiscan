@@ -1,12 +1,18 @@
-# Identiscan kiosk: Electron vs Rune — full measurement report
+# Identiscan kiosk: Electron vs Rune vs Tauri vs Slint — full measurement report
 
-Date: 2026-12-03. Machine: CachyOS Linux, x86_64, 12 cores, 15 GB RAM, NVMe.
-Display: Xvfb `:99` (1280×800) + Mesa lavapipe (software Vulkan/GL).
-Machine-readable: `tools/perf-compare.json` (headless), `tools/perf-windowed.json`
-(windowed + E2E + server). Harness: `tools/perf-test.sh`,
-`tools/perf-compare.py`, `tools/measure-windowed.py`, `tools/e2e-clients.py`,
+Date: 2026-12-03; Tauri/Slint track added 2026-12-05. Machine: CachyOS Linux,
+x86_64, 12 cores, 15 GB RAM, NVMe. Display: Xvfb `:99` (1280×800) + Mesa
+lavapipe (software Vulkan/GL).
+Machine-readable: `tools/perf-compare.json` (headless + disk),
+`tools/perf-windowed.json` (windowed + E2E + camera + server). Harness:
+`tools/perf-test.sh`, `tools/perf-compare.py`, `tools/measure-windowed.py`,
+`tools/measure-tauri.py`, `tools/e2e-clients.py`, `tools/e2e-tauri.py`,
 `tools/e2e-electron-cdp.py`. Reproduce: `bash tools/perf-test.sh` (headless)
 and §5 (windowed/full-stack).
+
+Four clients are compared: the shipping Electron app, the Rune port, the
+Tauri v2 port (same React bundle in WebKitGTK), and the native Slint port.
+Tauri and Slint are *alternatives*, not changes to the shipping app.
 
 Electron is already at its latest release (npm `electron@45.6.0` = repo pin —
 nothing to upgrade). System Chromium 157 stands in for Electron 45's bundled
@@ -19,35 +25,56 @@ the **real Electron binary** with the **real camera** (`/dev/video0`, 1080p).
 
 | Artifact | Size |
 |---|---|
-| Vite `dist/` (the app both sides load) | 279 KB (JS 275 KB + CSS 2.2 KB) |
+| Vite `dist/` (loaded by Electron and Tauri) | 279 KB (JS 275 KB + CSS 2.2 KB) |
 | Electron 45 runtime, unpacked dir | **274 MB** |
 | Electron 45 runtime, download zip | 118 MB |
 | Electron single binary | 224 MB |
 | Rune release binary | **56 MB** (44 MB stripped) — ~5× smaller |
+| Tauri release binary | **12 MB** — but links the system WebKitGTK stack |
+| Slint release binary | **32 MB** — links system GTK/GL |
+
+Tauri and Slint do not bundle a browser engine, so their binary sizes are
+not apples-to-apples with Electron's 274 MB runtime. On a machine without
+WebKitGTK, Tauri's real deployment footprint is the binary plus the distro
+WebKitGTK packages; Slint needs GTK/GL but no WebKit.
 
 ### Startup: process spawn → visible window
 
-| | Electron | Rune |
-|---|---|---|
-| Cold (drop_caches + fresh profile, N=3) | **625 / 842 / 624 ms** to `window-shown` | **309 / 313 / 326 ms** to mapped |
-| Warm | 0.65 s mapped; in-app `ready-to-show` 152–444 ms | 0.23–0.24 s mapped |
-| In-app markers (Electron) | `app-ready` 34–159 ms after `main.js` loads — i.e. markers miss ~400 ms of binary/V8/Chromium init; spawn-relative numbers are the honest ones | headless: GPU init ~59 ms, first frame ~24 ms |
+| | Electron | Rune | Tauri | Slint |
+|---|---|---|---|---|
+| Cold (drop_caches + fresh profile, N=3) | **625 / 842 / 624 ms** to `window-shown` | **309 / 313 / 326 ms** to mapped | not re-measured* | not re-measured* |
+| Warm | 0.65 s mapped; in-app `ready-to-show` 152–444 ms | 0.23–0.24 s mapped | **226 / 228 / 228 ms** mapped | **245 ms** mapped (1 run) |
+| In-app markers | `app-ready` 34–159 ms after `main.js` loads — i.e. markers miss ~400 ms of binary/V8/Chromium init; spawn-relative numbers are the honest ones | headless: GPU init ~59 ms, first frame ~24 ms | no in-app marker needed; spawn → first mapped X window | no in-app marker needed; spawn → first mapped X window |
+
+\* The 2026-12-05 re-run had no `sudo`/`drop_caches`, so Tauri/Slint
+startup is warm-only. Their warm numbers are still directly comparable to
+Rune's warm 0.23–0.24 s: all three are native processes, and the mapped
+window appears before first paint. Electron remains ~2.5–3× slower warm.
 
 Rune's cold runs are strikingly consistent (no JIT warmup curve to climb).
 
 ### Windowed idle, 30 s at 10 Hz (whole PID tree)
 
-| | Electron (6 procs) | Rune (1 proc) |
-|---|---|---|
-| RSS mean / max | **607 / 610 MB** | **152 / 153 MB**, flat |
-| CPU mean | 5.3 % (SwiftShader compositing under Xvfb) | 1.7 % |
+| | Electron (6 procs) | Rune (1 proc) | Tauri (3 procs) | Slint (1 proc) |
+|---|---|---|---|---|
+| RSS mean / max | **607 / 610 MB** | **152 / 153 MB**, flat | **426 / 430 MB** | **140 / 140 MB**, flat |
+| CPU mean | 5.3 % (SwiftShader compositing under Xvfb) | 1.7 % | **10.1 %** (WebKitGTK compositor) | **0.95 %** |
+
+Tauri runs 3 processes (WebKit web process + network process + UI) versus
+Electron's 6, but its idle CPU is the highest of the four: WebKitGTK's
+compositor keeps working under Xvfb's software path. Slint is the leanest
+windowed client by both memory and CPU.
 
 ### Interaction: type roll + Enter, 10 s sampling
 
-| | Electron | Rune |
-|---|---|---|
-| RSS mean / max | 617 / 618 MB | 161 / 161 MB |
-| CPU mean | 1.6 % | 0.8 % |
+| | Electron | Rune | Tauri | Slint |
+|---|---|---|---|---|
+| RSS mean / max | 617 / 618 MB | 161 / 161 MB | **432 / 433 MB** | **144 / 144 MB** |
+| CPU mean | 1.6 % | 0.8 % | **3.8 %** | **1.6 %** |
+
+Interaction is type `CS101` + Enter, which fails checkRoll and shows the
+error toast in every client. This keeps the measurement backend-independent
+and identical across apps. (The E2E section below uses the seeded `TEST01`.)
 
 ### Headless one-frame render (no display at all)
 
@@ -55,6 +82,11 @@ Rune's cold runs are strikingly consistent (no JIT warmup curve to climb).
 |---|---|---|
 | Wall (mean of 5) | 1.25 s | 0.06–0.16 s |
 | Peak RSS | 240 MB, rock-steady | 51–122 MB across sessions (see §6), ~60 MB typical |
+
+Tauri (WebKitGTK) and Slint (winit) have no headless one-frame mode here, so
+they are absent from this table by design; their windowed numbers are above.
+Slint's in-process E2E runs headless, but that is a test backend, not a
+comparable render path.
 
 ### Server side (real stack: memory-Mongo + node API + real dlib Flask)
 
@@ -69,20 +101,48 @@ Rune's cold runs are strikingly consistent (no JIT warmup curve to climb).
 
 ### Client-perceived E2E (real apps, real backend, real camera, real dlib)
 
-| Step | Electron (CDP clicks) | Rune (xdotool) |
-|---|---|---|
-| Enter → camera step (checkRoll round trip) | 0.3 s | 0.08 s |
-| Capture click → preview | **0.5 s** (canvas drawImage + toBlob, 1080p) | **~1.1 s** (V4L2 open + 350 ms settle + 1080p grab + JPEG + UI; nokhwa standalone ≈ 1.05 s/grab) |
-| Submit → result toast | 2.0–3.5 s, “No face found” | ~2.2 s, “No face found in the first image.” |
-| Preview pixels | 1920×1080 live frame | `1920x1080 · 57 KB` |
+| Step | Electron (CDP clicks) | Rune (xdotool) | Slint (headless harness) | Tauri (Xvfb clicks) |
+|---|---|---|---|---|
+| Enter → camera step (checkRoll round trip) | 0.3 s | 0.08 s | **0.05 s** | 0.11 s → camera **error** |
+| Capture click → preview | **0.5 s** (canvas drawImage + toBlob, 1080p) | **~1.1 s** (V4L2 open + 350 ms settle + 1080p grab + JPEG + UI; nokhwa standalone ≈ 1.05 s/grab) | **1.00 s** (same V4L2 + 350 ms settle + 1080p grab + JPEG + UI) | n/a — getUserMedia rejected |
+| Submit → result toast | 2.0–3.5 s, “No face found” | ~2.2 s, “No face found in the first image.” | **1.45 s**, “Faces do not match.” | n/a |
+| Preview pixels | 1920×1080 live frame | `1920x1080 · 57 KB` | `1920x1080 · 98 KB` | n/a |
+| Camera path | Chromium getUserMedia | nokhwa / V4L2 | nokhwa / V4L2 | WebKitGTK / GStreamer (**missing v4l2src**) |
 
-Both E2E verdicts are negative because the room is empty; the positive dlib
-path (1.5 s) was measured directly against Flask. E2E submit times carry poll
-granularity (0.3–0.5 s) plus first-run V8 warmup on the Electron side (3.5 s on
-a cold renderer vs 2.0 s warmed); the server-side curl rows above are the
-precise backend anchor (~1.1 s), identical for both clients.
+The Slint E2E is the threaded `tests/e2e.rs` harness against the same real
+backend and real `/dev/video0`, so its stage timings are in-process and carry
+almost no polling granularity. Tauri reaches the camera step in 0.11 s, then
+WebKitGTK's `getUserMedia` fails before a frame exists: `Could not access
+camera. Please check permissions.` That is a host GStreamer gap, verified
+below, not a port defect.
 
-## 2. Why Rune is faster here (not just “Rust vs JS”)
+Electron/Rune E2E verdicts were negative because the room was empty during
+that run; Slint's live frame contained a face that did not match the enrolled
+portrait (“Faces do not match.”, 1.45 s). All three are real dlib round trips.
+The server-side curl rows above remain the precise backend anchor (~1.1 s).
+
+### Tauri camera capability (verified, not assumed)
+
+The Tauri port loads the stock React bundle in WebKitGTK, so its camera path
+is `navigator.mediaDevices.getUserMedia` → GStreamer, not V4L2 directly. On
+this host:
+
+| Check | Result |
+|---|---|
+| `/dev/video0` present | yes (V4L2; Rune/Slint capture 1080p from it) |
+| `gst-inspect-1.0 v4l2src` | **No such element or plugin** |
+| GStreamer sources available | `pipewiresrc` only (no PipeWire daemon running) |
+| Tauri at camera step | `getUserMedia` rejects in ~0.1 s |
+| On-screen evidence | “Could not access camera. Please check permissions.” (toast OCR + 16 k pink/812 dark-red px) |
+
+So WebKitGTK cannot open the camera here even though the device node is
+healthy. Installing the distro `gstreamer-plugins-good` package (which ships
+`v4l2src`) or running a PipeWire daemon should unblock it; that is untested
+in this environment. The E2E records the reachable path honestly
+(`enter-roll → checkRoll 200 → camera step → camera error`) rather than
+faking a capture.
+
+## 2. Why the native clients are faster here (not just “Rust vs JS”)
 
 1. **No browser engine boot.** Chromium init (binary page-in, V8, Blink, fonts,
    276 KB JS parse/compile + React boot) costs ~0.5–1 s before first paint.
@@ -92,20 +152,41 @@ precise backend anchor (~1.1 s), identical for both clients.
 3. **AOT vs JIT warmup.** React/V8 needs warmup runs to reach steady state;
    Rune's first frame is already near steady state.
 
+Tauri sits on the opposite end from Rune/Slint: it keeps the full React + DOM
++ browser-engine cost but swaps Chromium for the system WebKitGTK. That shows
+up as Electron-like memory (426 MB) with a 3-process tree, while Slint's
+native state machine and element tree land at 140 MB and 0.95 % idle CPU.
+
 ## 3. Environment caveats (read before quoting numbers)
 
-- **Software rendering**: Xvfb has no GPU; both sides ran on lavapipe/
-  SwiftShader. Absolute idle CPU is inflated for both; the ratio is what matters.
+- **Software rendering**: Xvfb has no GPU; every client ran on lavapipe/
+  SwiftShader/WebKitGTK's software path. Absolute idle CPU is inflated for
+  all of them; the ratio is what matters.
 - **Chromium 157 vs bundled 156**: renderer proxy only, and only for the
   headless test. Windowed tests use the real Electron binary.
 - **Cold page cache** via `drop_caches` (needs root); first-run shader/pipeline
-  compile is included in cold numbers — the honest kiosk-reboot case.
+  compile is included in cold numbers — the honest kiosk-reboot case. The
+  2026-12-05 Tauri/Slint run had no root, so those startup rows are warm-only.
+- **Binary sizes are not equivalent**: Tauri/Slint link the distro WebKitGTK/
+  GTK stack; Electron bundles Chromium. Compare runtime memory/CPU, not just
+  the executable.
+- **Tauri idle CPU** is WebKitGTK's compositor on Xvfb's software path; it is
+  not a fair GPU-vs-GPU number, but the same caveat applies to Electron's
+  SwiftShader rows.
+- **Slint windowed input**: the checked-in README warns XTEST keys are
+  unreliable under Xvfb, but `xdotool type CS101 + Enter` did land in this run
+  (OCR confirmed the roll and error toast). The authoritative Slint proof is
+  still the headless threaded E2E, which dispatches real key events in-process.
+- **Tauri camera**: the host's GStreamer lacks `v4l2src`; the E2E records the
+  failure instead of substituting a fake camera. See the capability table in
+  §1.
 - **“TESTO1” in screenshots** is tesseract OCR confusing `0`/`O`; checkRoll
   succeeded, so the typed roll was `TEST01`.
 - **Early Electron E2E attempts used `--use-fake-device-for-media-stream`**
   while diagnosing the capture race below; all numbers in §1 are real-camera.
-- **E2E submit rows** carry poll granularity; use the curl rows for precise
-  backend cost.
+- **E2E submit rows**: Electron/Rune/Tauri timings carry 0.3–0.5 s screenshot
+  polling granularity; Slint's threaded harness is in-process and nearly
+  exact. The curl rows are the precise backend cost for all clients.
 
 ## 6. Run-to-run variance note (Rune headless peak RSS)
 
@@ -156,6 +237,33 @@ were identical. Raw re-run data: `tools/perf-windowed.json` →
    was added. tesseract OCR (vs DOM/CDP state) is accurate but slow — the
    final harness detects transitions by screenshot hash and OCRs only to label.
 
+Tauri/Slint track (2026-12-05):
+
+5. **Tauri release served the dev URL (FIXED).** `Cargo.toml` had
+   `tauri = { version = "2", features = [] }`. In Tauri v2 production assets
+   are only embedded with the `custom-protocol` feature; without it
+   `tauri::is_dev()` is true and the window navigates to `devUrl`
+   (`http://localhost:1420`). The “release” binary therefore showed a blank
+   `ERR_CONNECTION_REFUSED` page — the first windowed run measured that page,
+   not the app. Adding `features = ["custom-protocol"]` and rebuilding fixed
+   it; all Tauri numbers above are post-fix.
+6. **Slint UI deadlock at the camera step (FIXED).** `verify_roll` held the
+   `Mutex<App>` guard and then called `start_countdown`, which locks the same
+   non-reentrant mutex; `demo_capture` had the same shape. The threaded E2E
+   hung forever after a successful `checkRoll` (backend log showed the 200,
+   UI never advanced). Fixed by scoping the guard before
+   `start_countdown`; E2E then completed the real capture/submit flow.
+7. **Slint E2E assertion too narrow (HARNESS FIX).** The live room frame
+   produced a legitimate “Faces do not match.” verdict, which the test
+   rejected. It now accepts every real dlib outcome (no face, mismatch,
+   success, already checked in) and prints a machine-readable
+   `E2E METRICS` line with per-stage timings.
+8. **Tauri E2E aimed at shifted pixels (HARNESS FIX).** The camera-error
+   toast shifts the layout ~54 px, so the “new blue blob” heuristic clicked
+   Verify again and full-frame OCR missed the dark-red toast. The harness now
+   ignores blue blobs while a toast is up and OCRs a 3× top-band crop; it
+   records the toast text, pixel evidence, and the `v4l2src` check.
+
 ## 5. Reproduce
 
 Every command below runs from the **repo root** (re-`cd` there if you wandered):
@@ -169,7 +277,10 @@ Xvfb :99 -screen 0 1280x800x24 &
 (cd Attendance_frontend && npm install --no-audit --no-fund && VITE_SERVER=http://localhost:5003 npm run build)
 (cd my-electron-app && npm install --no-audit --no-fund)   # Electron runtime the harnesses launch
 (cd rune-attendance-app && cargo build --release)
+(cd tauri-attendance-app && cargo build --release)         # requires tauri "custom-protocol"
+(cd slint-attendance-app && cargo build --release && cargo test --release)
 (cd backend && npm install --no-audit --no-fund)           # API deps (mongoose etc.)
+gst-inspect-1.0 v4l2src >/dev/null                         # Tauri camera needs this plugin
 
 # instrumented Electron copy (needs my-electron-app/node_modules installed):
 # measure-windowed.py electron and e2e-electron-cdp.py run here (cwd=EAPP_DIR),
@@ -187,6 +298,8 @@ python3 tools/perf-compare.py --runs 5
 # windowed (needs :99): 30 s idle + interaction sampling per app
 python3 tools/measure-windowed.py electron
 python3 tools/measure-windowed.py rune
+python3 tools/measure-windowed.py slint
+python3 tools/measure-tauri.py --runs 3 --idle-s 30 --hz 10
 
 # full stack (needs backend deps + camera; ~10 min first time for the dlib build).
 # Memory mongo lives in a scratch dir (no repo changes):
@@ -206,7 +319,13 @@ python3 tools/measure-windowed.py rune
 #      MONGODB_URI=<uri> PORT=5003 SESSION_KEY=<secret> FACE_API_URL=http://127.0.0.1:5004 \
 #        SCHOOL_TZ=Asia/Kolkata node backend/index.js
 python3 tools/e2e-clients.py rune        # xdotool-driven, real V4L2 camera
+python3 tools/e2e-tauri.py               # Xvfb + xdotool; records the camera verdict
 python3 tools/e2e-electron-cdp.py        # CDP-driven; add --fake-camera if no /dev/video0
+
+# Slint's authoritative E2E: headless threaded harness, real backend + camera.
+# (No Xvfb; prints per-stage timings as an "E2E METRICS {...}" line.)
+(cd slint-attendance-app && IDENTISCAN_E2E=1 IDENTISCAN_SERVER=http://localhost:5003 \
+  cargo test --release --test e2e -- --nocapture)
 ```
 
 The instrumented copy is built from the checked-in `tools/eapp-perf-main.js`
@@ -214,5 +333,6 @@ The instrumented copy is built from the checked-in `tools/eapp-perf-main.js`
 the §1 in-app rows). The stock app is untouched — the `dist/` rebuild with
 `VITE_SERVER` is the only repo-side build artifact change, and it is gitignored.
 
-The stock app is untouched — the `dist/` rebuild with `VITE_SERVER` is the
-only repo-side build artifact change, and it is gitignored.
+If Tauri's E2E shows “Could not access camera”, check `gst-inspect-1.0
+v4l2src`: WebKitGTK needs that plugin (or a running PipeWire daemon). Slint
+and Rune bypass GStreamer via nokhwa/V4L2 and work regardless.

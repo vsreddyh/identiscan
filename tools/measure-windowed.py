@@ -4,6 +4,7 @@
 Usage:
   measure-windowed.py electron   # electron needs the instrumented copy, see EAPP_DIR below
   measure-windowed.py rune       # release identiscan-rune
+  measure-windowed.py slint      # release identiscan-slint
 Writes JSON to $PERF_OUTDIR/windowed-<app>.json + screenshots.
 Requires: Xvfb on :99, xdotool, venv python with mss (for screenshots).
 """
@@ -11,20 +12,21 @@ import json, os, re, subprocess, sys, time
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RUNE_BIN = str(ROOT / "rune-attendance-app" / "target" / "release" / "identiscan-rune")
+SLINT_BIN = str(ROOT / "slint-attendance-app" / "target" / "release" / "identiscan-slint")
 ELECTRON_BIN = str(ROOT / "my-electron-app" / "node_modules" / "electron" / "dist" / "electron")
 EAPP_DIR = os.environ.get("EAPP_DIR", "/tmp/opencode/eapp")  # instrumented copy, see tools/PERF_REPORT.md section 5
 
-if len(sys.argv) != 2 or sys.argv[1] not in ("electron", "rune"):
-    sys.exit("usage: measure-windowed.py electron|rune")
+if len(sys.argv) != 2 or sys.argv[1] not in ("electron", "rune", "slint"):
+    sys.exit("usage: measure-windowed.py electron|rune|slint")
 APP = sys.argv[1]
+BIN = {"electron": ELECTRON_BIN, "rune": RUNE_BIN, "slint": SLINT_BIN}[APP]
 if APP == "electron" and not Path(EAPP_DIR, "main.js").is_file():
     sys.exit(f"instrumented Electron copy missing at {EAPP_DIR}: build it first, see tools/PERF_REPORT.md section 5 (cp tools/eapp-perf-main.js ...)")
 import shutil
 def need_exe(path, hint):
     if not (Path(path).is_file() if "/" in path else shutil.which(path)):
         sys.exit(f"missing executable: {path} ({hint})")
-need_exe(ELECTRON_BIN if APP == "electron" else RUNE_BIN,
-         "build it first, see tools/PERF_REPORT.md section 5")
+need_exe(BIN, "build it first, see tools/PERF_REPORT.md section 5")
 ENV = dict(os.environ, DISPLAY=":99", LC_ALL="en_IN.utf8", LANG="en_IN.utf8")
 ENV.pop("ELECTRON_RUN_AS_NODE", None)
 ENV.pop("ELECTRON_OZONE_PLATFORM_HINT", None)
@@ -87,6 +89,7 @@ pat = "Vite" if APP == "electron" else "Identiscan"
 # start clean: no strays from earlier runs, snapshot pre-existing windows
 sh(["pkill", "-f", "[e]lectron/dist/[e]lectron"]) if APP == "electron" else None
 sh(["pkill", "-f", "[i]dentiscan-rune"]) if APP == "rune" else None
+sh(["pkill", "-f", "[i]dentiscan-slint"]) if APP == "slint" else None
 time.sleep(1)
 before = existing_ids(pat)
 if APP == "electron":
@@ -99,12 +102,12 @@ if APP == "electron":
         env={k: v for k, v in ENV.items() if k != "ELECTRON_RUN_AS_NODE"})
     res["cmd"] = "electron . (instrumented copy)"
 else:
-    log = open(str(OUTDIR / "rune-windowed-full.log"), "w")
+    log = open(str(OUTDIR / f"{APP}-windowed-full.log"), "w")
     renv = dict(ENV, WINIT_UNIX_BACKEND="x11", WAYLAND_DISPLAY="")
     p = subprocess.Popen(
-        [RUNE_BIN],
+        [BIN],
         stdout=log, stderr=subprocess.STDOUT, env=renv)
-    res["cmd"] = "identiscan-rune"
+    res["cmd"] = BIN
 
 t_spawn = time.time()
 # NOTE: the HTML <title> ("Vite + React") replaces the BrowserWindow title once loaded.
@@ -159,8 +162,10 @@ except subprocess.TimeoutExpired:
 # belt and suspenders: make sure the whole tree is gone
 if APP == "electron":
     sh(["pkill", "-f", "[e]lectron/dist/[e]lectron"])
-else:
+elif APP == "rune":
     sh(["pkill", "-f", "[i]dentiscan-rune"])
+else:
+    sh(["pkill", "-f", "[i]dentiscan-slint"])
 time.sleep(1)
 res["rc"] = p.returncode
 res["strays_left"] = sorted(existing_ids(pat))

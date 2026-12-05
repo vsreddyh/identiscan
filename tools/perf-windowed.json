@@ -1,1 +1,259 @@
-{"camera": {"opencv_first_grab_720p_ms": 1341.0, "opencv_steady_grab_640x480_ms": 713.7}, "disk": {"electron_dist_dir_unpacked_bytes": 287587011, "electron_node_modules_bytes": 374125320, "electron_runtime_zip_bytes": 124183615, "electron_single_binary_bytes": 235269448, "rune_binary_bytes": 58567696, "rune_stripped_binary_bytes": 46137344, "vite_dist_css_bytes": 2214, "vite_dist_js_bytes": 281711, "vite_dist_total_bytes": 285884}, "e2e_client_perceived": {"electron": {"camera_note": "REAL /dev/video0 via CDP click after videoWidth>0 wait (no fake device in final run)", "capture_click_to_preview_s": 0.5, "enter_to_camera_s": 0.3, "result": "No face found (empty room; full stack incl. real dlib)", "submit_click_to_result_s": [3.53, 2.01], "submit_note": "first run 3.5s (cold renderer/V8 warmup), repeat 2.0s; backend itself ~1.1s, rest is CDP poll + render"}, "rune": {"capture_click_to_preview_s": 1.13, "capture_note": "real V4L2 open + 350ms settle + 1080p grab + JPEG + downscale + UI (nokhwa standalone: ~1.05s/grab)", "enter_to_camera_s": 0.08, "preview_label": "1920x1080, 57 KB JPEG", "result": "No face found in the first image (empty room; full stack incl. real dlib)", "submit_click_to_result_s": 2.25}}, "env": "CachyOS Linux, x86_64, 12 cores, 15GB RAM, NVMe. Xvfb :99 1280x800 + Mesa lavapipe. System Chromium 157 as Electron 45 (Chromium 156) renderer proxy for headless only; all windowed tests run the real Electron binary.", "headless": {"chromium_headless": {"peak_rss_mean_kb": 245862, "wall_mean_s": 1.2534}, "rune_snap": {"peak_rss_mean_kb": 62157, "wall_mean_s": 0.0595, "maxrss_note": "51-122 MB across sessions (51-53 x10, 62 x5, 67 x1, 122 x3); short-lived-process peak dominated by one-time init (LLVM shader compile + mesa cache load); verified: wiping mesa cache gives [94,53,53]; THP=always on this box. Chromium rock-steady ~244.", "maxrss_mean_kb": 122572}}, "idle_30s_10hz": {"electron": {"cpu_mean_pct": 5.33, "nproc": 6, "rss_max_kb": 609840, "rss_mean_kb": 606803}, "rune": {"cpu_mean_pct": 1.66, "nproc": 1, "rss_max_kb": 153112, "rss_mean_kb": 152247}}, "interaction_typing_enter_10s": {"electron": {"cpu_mean_pct": 1.63, "rss_max_kb": 618048, "rss_mean_kb": 616665}, "rune": {"cpu_mean_pct": 0.8, "rss_max_kb": 161044, "rss_mean_kb": 161044}}, "server_side_curl": {"compare_live_720p_no_face_400_s": [1.1717, 1.0692], "dlib_biden_detect_ms": 726.7, "dlib_biden_encode_ms": 121.3, "dlib_empty_room_hog_720p_ms": 294.0, "face_compare_biden_vs_biden_200_s": [1.6294, 1.4781], "roll_check_200_s": [0.0208, 0.0074, 0.005]}, "startup": {"electron_cold_spawn_to_shown_ms": [625, 842, 624], "electron_in_app_markers_ms": {"app_ready": [34, 50, 41, 99, 159], "did_finish_load": [128, 194, 152, 280, 441], "ready_to_show": [212, 467, 284, 310, 152, 444], "window_created": [56, 86, 64, 163, 211], "window_shown": [214, 469, 284, 312, 153, 655]}, "electron_warm_spawn_to_mapped_s": 0.65, "rune_cold_spawn_to_mapped_ms": [309, 313, 326], "rune_warm_spawn_to_mapped_s": [0.241, 0.228, 0.233]}, "rerun_final_binary": {"note": "re-measured after review fixes (capture_seq, instant-on-error, AppSpec on_key); box under heavy unrelated load (android emulator + ffmpeg), see report", "headless_snap_3runs": {"wall_s": [0.1379, 0.0575, 0.0636], "maxrss_kb": [122572, 122572, 122572]}, "windowed_idle_30s": {"rss_mean_kb": 173398, "rss_max_kb": 193492, "cpu_mean_pct": 6.03}, "e2e": {"enter_to_camera_s": 0.08, "capture_click_to_preview_s": 1.63, "submit_click_to_result_s": 2.34, "result": "No face found in the first image"}}}
+{
+  "camera": {
+    "opencv_first_grab_720p_ms": 1341.0,
+    "opencv_steady_grab_640x480_ms": 713.7
+  },
+  "disk": {
+    "electron_dist_dir_unpacked_bytes": 287587011,
+    "electron_node_modules_bytes": 374125320,
+    "electron_runtime_zip_bytes": 124183615,
+    "electron_single_binary_bytes": 235269448,
+    "rune_binary_bytes": 58567696,
+    "rune_stripped_binary_bytes": 46137344,
+    "vite_dist_css_bytes": 2214,
+    "vite_dist_js_bytes": 281711,
+    "vite_dist_total_bytes": 285884,
+    "tauri_binary_bytes": 11687088,
+    "slint_binary_bytes": 33450248,
+    "binary_size_caveat": "Tauri/Slint dynamically link the system WebKitGTK/GTK stack; unlike Electron, that runtime is not inside these binaries."
+  },
+  "e2e_client_perceived": {
+    "electron": {
+      "camera_note": "REAL /dev/video0 via CDP click after videoWidth>0 wait (no fake device in final run)",
+      "capture_click_to_preview_s": 0.5,
+      "enter_to_camera_s": 0.3,
+      "result": "No face found (empty room; full stack incl. real dlib)",
+      "submit_click_to_result_s": [
+        3.53,
+        2.01
+      ],
+      "submit_note": "first run 3.5s (cold renderer/V8 warmup), repeat 2.0s; backend itself ~1.1s, rest is CDP poll + render"
+    },
+    "rune": {
+      "capture_click_to_preview_s": 1.13,
+      "capture_note": "real V4L2 open + 350ms settle + 1080p grab + JPEG + downscale + UI (nokhwa standalone: ~1.05s/grab)",
+      "enter_to_camera_s": 0.08,
+      "preview_label": "1920x1080, 57 KB JPEG",
+      "result": "No face found in the first image (empty room; full stack incl. real dlib)",
+      "submit_click_to_result_s": 2.25
+    },
+    "slint": {
+      "method": "headless threaded harness (i-slint-backend-testing) + real backend on :5003 + real /dev/video0; no Xvfb",
+      "enter_to_camera_s": 0.05,
+      "capture_click_to_preview_s": 1.002,
+      "submit_click_to_result_s": 1.453,
+      "preview_label": "1920x1080, 98 KB JPEG",
+      "jpeg_bytes": 100335,
+      "result": "Faces do not match. (real dlib compare; live room frame vs enrolled portrait)",
+      "command": "IDENTISCAN_E2E=1 IDENTISCAN_SERVER=http://localhost:5003 cargo test --release --test e2e -- --nocapture"
+    },
+    "tauri": {
+      "method": "Xvfb :99 + xdotool (WebKitGTK window), real backend on :5003; camera checked live, not assumed",
+      "spawn_to_mapped_s": 0.228,
+      "verify_to_camera_error_s": 0.11,
+      "camera": "getUserMedia rejected before preview (no v4l2src GStreamer plugin)",
+      "result": "Could not access camera. Please check permissions.",
+      "reachable_steps": "enter-roll -> checkRoll 200 -> camera step -> camera error toast",
+      "not_reachable": "capture/preview/submit (host GStreamer lacks v4l2src; see camera_capability)"
+    }
+  },
+  "env": "CachyOS Linux, x86_64, 12 cores, 15GB RAM, NVMe. Xvfb :99 1280x800 + Mesa lavapipe. System Chromium 157 as Electron 45 (Chromium 156) renderer proxy for headless only; all windowed tests run the real Electron binary.",
+  "headless": {
+    "chromium_headless": {
+      "peak_rss_mean_kb": 245862,
+      "wall_mean_s": 1.2534
+    },
+    "rune_snap": {
+      "peak_rss_mean_kb": 62157,
+      "wall_mean_s": 0.0595,
+      "maxrss_note": "51-122 MB across sessions (51-53 x10, 62 x5, 67 x1, 122 x3); short-lived-process peak dominated by one-time init (LLVM shader compile + mesa cache load); verified: wiping mesa cache gives [94,53,53]; THP=always on this box. Chromium rock-steady ~244.",
+      "maxrss_mean_kb": 122572
+    }
+  },
+  "idle_30s_10hz": {
+    "electron": {
+      "cpu_mean_pct": 5.33,
+      "nproc": 6,
+      "rss_max_kb": 609840,
+      "rss_mean_kb": 606803
+    },
+    "rune": {
+      "cpu_mean_pct": 1.66,
+      "nproc": 1,
+      "rss_max_kb": 153112,
+      "rss_mean_kb": 152247
+    },
+    "tauri": {
+      "cpu_mean_pct": 10.09,
+      "nproc": 3,
+      "rss_max_kb": 440544,
+      "rss_mean_kb": 436380
+    },
+    "slint": {
+      "cpu_mean_pct": 0.95,
+      "nproc": 1,
+      "rss_max_kb": 143232,
+      "rss_mean_kb": 143232
+    }
+  },
+  "interaction_typing_enter_10s": {
+    "electron": {
+      "cpu_mean_pct": 1.63,
+      "rss_max_kb": 618048,
+      "rss_mean_kb": 616665
+    },
+    "rune": {
+      "cpu_mean_pct": 0.8,
+      "rss_max_kb": 161044,
+      "rss_mean_kb": 161044
+    },
+    "tauri": {
+      "cpu_mean_pct": 3.83,
+      "nproc": 3,
+      "rss_max_kb": 443744,
+      "rss_mean_kb": 442823,
+      "note": "typed CS101 + Enter -> backend-independent error toast; whole PID tree sampled at 10 Hz"
+    },
+    "slint": {
+      "cpu_mean_pct": 1.6,
+      "nproc": 1,
+      "rss_max_kb": 147528,
+      "rss_mean_kb": 147500,
+      "note": "typed CS101 + Enter under Xvfb (xdotool worked in this run); error toast shown"
+    }
+  },
+  "server_side_curl": {
+    "compare_live_720p_no_face_400_s": [
+      1.1717,
+      1.0692
+    ],
+    "dlib_biden_detect_ms": 726.7,
+    "dlib_biden_encode_ms": 121.3,
+    "dlib_empty_room_hog_720p_ms": 294.0,
+    "face_compare_biden_vs_biden_200_s": [
+      1.6294,
+      1.4781
+    ],
+    "roll_check_200_s": [
+      0.0208,
+      0.0074,
+      0.005
+    ]
+  },
+  "startup": {
+    "electron_cold_spawn_to_shown_ms": [
+      625,
+      842,
+      624
+    ],
+    "electron_in_app_markers_ms": {
+      "app_ready": [
+        34,
+        50,
+        41,
+        99,
+        159
+      ],
+      "did_finish_load": [
+        128,
+        194,
+        152,
+        280,
+        441
+      ],
+      "ready_to_show": [
+        212,
+        467,
+        284,
+        310,
+        152,
+        444
+      ],
+      "window_created": [
+        56,
+        86,
+        64,
+        163,
+        211
+      ],
+      "window_shown": [
+        214,
+        469,
+        284,
+        312,
+        153,
+        655
+      ]
+    },
+    "electron_warm_spawn_to_mapped_s": 0.65,
+    "rune_cold_spawn_to_mapped_ms": [
+      309,
+      313,
+      326
+    ],
+    "rune_warm_spawn_to_mapped_s": [
+      0.241,
+      0.228,
+      0.233
+    ],
+    "tauri_warm_spawn_to_mapped_ms": [
+      228,
+      226,
+      228
+    ],
+    "slint_warm_spawn_to_mapped_ms": [
+      245
+    ],
+    "native_warm_note": "Tauri/Slint measured warm only in this run (no sudo/drop_caches): spawn -> first mapped window, Xvfb :99."
+  },
+  "rerun_final_binary": {
+    "note": "re-measured after review fixes (capture_seq, instant-on-error, AppSpec on_key); box under heavy unrelated load (android emulator + ffmpeg), see report",
+    "headless_snap_3runs": {
+      "wall_s": [
+        0.1379,
+        0.0575,
+        0.0636
+      ],
+      "maxrss_kb": [
+        122572,
+        122572,
+        122572
+      ]
+    },
+    "windowed_idle_30s": {
+      "rss_mean_kb": 173398,
+      "rss_max_kb": 193492,
+      "cpu_mean_pct": 6.03
+    },
+    "e2e": {
+      "enter_to_camera_s": 0.08,
+      "capture_click_to_preview_s": 1.63,
+      "submit_click_to_result_s": 2.34,
+      "result": "No face found in the first image"
+    }
+  },
+  "camera_capability": {
+    "host": "CachyOS Linux, /dev/video0 present (V4L2, 1080p capable)",
+    "gst_inspect_v4l2src": "MISSING (No such element or plugin)",
+    "gst_plugins_available": [
+      "pipewiresrc",
+      "videoconvert",
+      "videoscale"
+    ],
+    "pipewire_daemon": "not running",
+    "tauri_webview": "WebKitGTK 2.54.2 (GStreamer getUserMedia path)",
+    "observed": "Tauri verify -> camera step in 0.11 s, then toast \"Could not access camera. Please check permissions.\"",
+    "conclusion": "Not a port bug: WebKitGTK needs the gst v4l2src plugin (gstreamer-plugins-good) or a PipeWire daemon to open /dev/video0. Slint/Rune use nokhwa/V4L2 directly and capture 1920x1080 on the same host."
+  },
+  "benchmark_run": {
+    "date": "2026-12-05",
+    "services": "mongodb-memory-server + node backend :5003 + dlib Flask :5004 (faceenv), seeded TEST01",
+    "note": "Tauri/Slint track re-measured after fixing two production bugs found by these benchmarks (Tauri custom-protocol, Slint lock inversion)."
+  },
+  "bugs_found_and_fixed": [
+    "Tauri release binary navigated to devUrl (http://localhost:1420) because tauri lacked the custom-protocol feature -> blank connection-refused page; added feature and rebuilt.",
+    "Slint verify_roll/demo_capture locked the state Mutex twice (outer guard + start_countdown) -> UI deadlock at the camera step; scoped the guard. E2E now completes.",
+    "Slint E2E rejected a legitimate \"Faces do not match.\" dlib verdict; harness now accepts all real negative outcomes and emits stage timings.",
+    "Tauri E2E clicked a shifted Verify blob once the toast moved the layout and missed the toast in full-frame OCR; now ignores blue blobs while a toast is up and OCRs a 3x toast crop."
+  ]
+}
