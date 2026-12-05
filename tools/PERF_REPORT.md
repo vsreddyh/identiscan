@@ -26,17 +26,31 @@ the **real Electron binary** with the **real camera** (`/dev/video0`, 1080p).
 | Artifact | Size |
 |---|---|
 | Vite `dist/` (loaded by Electron and Tauri) | 279 KB (JS 275 KB + CSS 2.2 KB) |
-| Electron 45 runtime, unpacked dir | **274 MB** |
+| Electron 45 runtime, unpacked dir | 274 MB |
 | Electron 45 runtime, download zip | 118 MB |
 | Electron single binary | 224 MB |
-| Rune release binary | **56 MB** (44 MB stripped) — ~5× smaller |
-| Tauri release binary | **12 MB** — but links the system WebKitGTK stack |
-| Slint release binary | **32 MB** — links system GTK/GL |
+| Rune release binary | 56 MB (44 MB stripped) |
+| Tauri release binary | 12 MB |
+| Slint release binary | 32 MB |
 
-Tauri and Slint do not bundle a browser engine, so their binary sizes are
-not apples-to-apples with Electron's 274 MB runtime. On a machine without
-WebKitGTK, Tauri's real deployment footprint is the binary plus the distro
-WebKitGTK packages; Slint needs GTK/GL but no WebKit.
+The binary rows above are not apples-to-apples: Tauri/Slint outsource
+their engine to the OS. The fair comparison is each app's own install
+tree **plus** every unique system library it links (transitive `ldd`
+closure, symlinks resolved, app-tree files excluded, `linux-vdso`
+dropped, zero unresolved):
+
+| Deployment footprint (measured) | Own tree | System libs (count) | **Total** |
+|---|---|---|---|
+| Electron (bundled Chromium) | 274.3 MiB (dist dir) | 95.2 MiB (93) | **369.5 MiB** |
+| Rune (self-contained single file) | 55.9 MiB | 3.8 MiB (4: libc/libm/libgcc/ld) | **59.7 MiB** |
+| Tauri (binary + system WebKitGTK) | 11.1 MiB | 272.1 MiB (143: libwebkit2gtk 94 + libjavascriptcoregtk 39 + libicudata 32 + …) | **283.3 MiB** |
+| Slint (binary + font libs) | 31.9 MiB | 6.6 MiB (12: freetype/fontconfig/png/z + libc) | **38.5 MiB** |
+
+So with the engine cost included, Slint is the lightest deployment
+(**38.5 MiB**), then Rune (59.7 MiB), then Tauri (283.3 MiB — the system
+WebKitGTK stack dominates), then Electron (369.5 MiB). Caveat: `ldd`
+misses `dlopen`'d plugins — for Tauri that is the GStreamer system dir
+(17.2 MiB) plus the user-dir `gst-plugins-good` set (8.5 MiB).
 
 ### Startup: process spawn → visible window
 

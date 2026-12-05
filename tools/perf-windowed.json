@@ -15,7 +15,51 @@
   "vite_dist_total_bytes": 285884,
   "tauri_binary_bytes": 11687088,
   "slint_binary_bytes": 33450248,
-  "binary_size_caveat": "Tauri/Slint dynamically link the system WebKitGTK/GTK stack; unlike Electron, that runtime is not inside these binaries."
+  "binary_size_caveat": "Tauri/Slint dynamically link the system WebKitGTK/GTK stack; unlike Electron, that runtime is not inside these binaries.",
+  "closure": {
+   "method": "app own install tree + unique system .so from transitive ldd closure (symlinks resolved, app-tree files excluded, linux-vdso dropped, zero 'not found'); ldd misses dlopen'd plugins (e.g. GStreamer), noted separately",
+   "electron": {
+    "own_tree_bytes": 287587011,
+    "sys_libs_count": 93,
+    "sys_libs_bytes": 99830008,
+    "total_bytes": 387417019,
+    "total_mib": 369.47,
+    "top_sys": [
+     "libicudata 31.6 MiB",
+     "libgtk-3 7.8 MiB",
+     "libglycin 4.6 MiB"
+    ]
+   },
+   "rune": {
+    "own_tree_bytes": 58569368,
+    "sys_libs_count": 4,
+    "sys_libs_bytes": 4019168,
+    "total_bytes": 62588536,
+    "total_mib": 59.69,
+    "own_file": "identiscan-rune 58.6 MB, self-contained (libc/libm/libgcc/ld only)"
+   },
+   "tauri": {
+    "own_tree_bytes": 11687928,
+    "sys_libs_count": 143,
+    "sys_libs_bytes": 285339192,
+    "total_bytes": 297027120,
+    "total_mib": 283.27,
+    "top_sys": [
+     "libwebkit2gtk 94.0 MiB",
+     "libjavascriptcoregtk 38.7 MiB",
+     "libicudata 31.6 MiB"
+    ],
+    "dlopen_caveat": "GStreamer plugins not in ldd closure: system dir 17.2 MB + user v4l2src/good plugins 8.5 MB"
+   },
+   "slint": {
+    "own_tree_bytes": 33450248,
+    "sys_libs_count": 12,
+    "sys_libs_bytes": 6885168,
+    "total_bytes": 40335416,
+    "total_mib": 38.47,
+    "own_file": "identiscan-slint 33.5 MB (freetype/fontconfig/png/z only)"
+   }
+  }
  },
  "e2e_client_perceived": {
   "electron": {
