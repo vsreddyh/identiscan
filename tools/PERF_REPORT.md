@@ -448,3 +448,20 @@ RSS for no CPU win plus rendering-path risk.
 Also validated in this round: the fetch shim end-to-end (checkRoll →
 camera → capture → preview → submit → toast all green on the LTO
 Electron build; capture 0.53 s matches §1).
+
+### Round 3 — rejected: Electron single-process, mimalloc, Tauri compositing
+
+Electron `--single-process` (would merge 5 procs into 1): instant SIGTRAP
+core dump before first paint (`window-created` logged, never
+`did-finish-load`). The remaining processes do not merge this way on
+Electron 45. Rejected on stability grounds — no second chances for a flag
+that kills the kiosk at boot.
+
+mimalloc as global allocator (Rune + Slint), then reverted: Rune working
+RSS max 178,468 → 223,860 KB (+25%), mean +20%, CPU up, binary +208 KB —
+eager per-thread arenas misfit the short-burst flow. Slint flat on
+RSS/CPU for +169 KB binary. No-earn-no-ship: reverted in full, binaries
+rebuilt to the LTO state and smoke-confirmed.
+
+Tauri `WEBKIT_DISABLE_COMPOSITING_MODE=1`: −1.5% RSS, CPU 12.35% vs 10.09%
+— not adopted (see Round 2).
