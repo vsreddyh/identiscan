@@ -57,8 +57,8 @@ Rune's cold runs are strikingly consistent (no JIT warmup curve to climb).
 
 | | Electron (6 procs) | Rune (1 proc) | Tauri (3 procs) | Slint (1 proc) |
 |---|---|---|---|---|
-| RSS mean / max | **607 / 610 MB** | **152 / 153 MB**, flat | **426 / 430 MB** | **140 / 140 MB**, flat |
-| CPU mean | 5.3 % (SwiftShader compositing under Xvfb) | 1.7 % | **10.1 %** (WebKitGTK compositor) | **0.95 %** |
+| RSS mean / max | 607 / 610 MB | 152 / 153 MB, flat | 426 / 430 MB | **140 / 140 MB**, flat |
+| CPU mean | 5.3 % (SwiftShader compositing under Xvfb) | 1.7 % | 10.1 % (WebKitGTK compositor) | **0.95 %** |
 
 Tauri runs 3 processes (WebKit web process + network process + UI) versus
 Electron's 6, but its idle CPU is the highest of the four: WebKitGTK's
@@ -69,8 +69,8 @@ windowed client by both memory and CPU.
 
 | | Electron | Rune | Tauri | Slint |
 |---|---|---|---|---|
-| RSS mean / max | 617 / 618 MB | 161 / 161 MB | **432 / 433 MB** | **144 / 144 MB** |
-| CPU mean | 1.6 % | 0.8 % | **3.8 %** | **1.6 %** |
+| RSS mean / max | 617 / 618 MB | 161 / 161 MB | 432 / 433 MB | **144 / 144 MB** |
+| CPU mean | 1.6 % | **0.8 %** | 3.8 % | 1.6 % |
 
 Interaction is type `CS101` + Enter, which fails checkRoll and shows the
 error toast in every client. This keeps the measurement backend-independent
@@ -103,8 +103,8 @@ comparable render path.
 
 | Step | Electron (CDP clicks) | Rune (xdotool) | Slint (headless harness) | Tauri (Xvfb clicks) |
 |---|---|---|---|---|
-| Enter → camera step (checkRoll round trip) | 0.3 s | 0.08 s | **0.05 s** | **0.41 s** (live/countdown at 0.78 s) |
-| Capture click → preview | **0.5 s** (canvas drawImage + toBlob, 1080p) | **~1.1 s** (V4L2 open + 350 ms settle + 1080p grab + JPEG + UI; nokhwa standalone ≈ 1.05 s/grab) | **1.00 s** (same V4L2 + 350 ms settle + 1080p grab + JPEG + UI) | **0.50 s** (canvas drawImage + toBlob, 1080p) |
+| Enter → camera step (checkRoll round trip) | 0.3 s | 0.08 s | **0.05 s** | 0.41 s (live/countdown at 0.78 s) |
+| Capture click → preview | **0.5 s** (canvas drawImage + toBlob, 1080p) | ~1.1 s (V4L2 open + 350 ms settle + 1080p grab + JPEG + UI; nokhwa standalone ≈ 1.05 s/grab) | 1.00 s (same V4L2 + 350 ms settle + 1080p grab + JPEG + UI) | **0.50 s** (canvas drawImage + toBlob, 1080p) |
 | Submit → result toast | 2.0–3.5 s, “No face found” | ~2.2 s, “No face found in the first image.” | **1.45 s**, “Faces do not match.” | **2.48 s**, “No face found in the first image.” |
 | Preview pixels | 1920×1080 live frame | `1920x1080 · 57 KB` | `1920x1080 · 98 KB` | 1920×1080 live frame (v4l2src negotiates 1920×1080@30 MJPEG) |
 | Camera path | Chromium getUserMedia | nokhwa / V4L2 | nokhwa / V4L2 | WebKitGTK / GStreamer (**v4l2src**, user plugin dir) |
