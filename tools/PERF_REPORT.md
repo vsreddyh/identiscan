@@ -103,23 +103,24 @@ comparable render path.
 
 | Step | Electron (CDP clicks) | Rune (xdotool) | Slint (headless harness) | Tauri (Xvfb clicks) |
 |---|---|---|---|---|
-| Enter → camera step (checkRoll round trip) | 0.3 s | 0.08 s | **0.05 s** | 0.11 s → camera **error** |
-| Capture click → preview | **0.5 s** (canvas drawImage + toBlob, 1080p) | **~1.1 s** (V4L2 open + 350 ms settle + 1080p grab + JPEG + UI; nokhwa standalone ≈ 1.05 s/grab) | **1.00 s** (same V4L2 + 350 ms settle + 1080p grab + JPEG + UI) | n/a — getUserMedia rejected |
-| Submit → result toast | 2.0–3.5 s, “No face found” | ~2.2 s, “No face found in the first image.” | **1.45 s**, “Faces do not match.” | n/a |
-| Preview pixels | 1920×1080 live frame | `1920x1080 · 57 KB` | `1920x1080 · 98 KB` | n/a |
-| Camera path | Chromium getUserMedia | nokhwa / V4L2 | nokhwa / V4L2 | WebKitGTK / GStreamer (**missing v4l2src**) |
+| Enter → camera step (checkRoll round trip) | 0.3 s | 0.08 s | **0.05 s** | **0.41 s** (live/countdown at 0.78 s) |
+| Capture click → preview | **0.5 s** (canvas drawImage + toBlob, 1080p) | **~1.1 s** (V4L2 open + 350 ms settle + 1080p grab + JPEG + UI; nokhwa standalone ≈ 1.05 s/grab) | **1.00 s** (same V4L2 + 350 ms settle + 1080p grab + JPEG + UI) | **0.50 s** (canvas drawImage + toBlob, 1080p) |
+| Submit → result toast | 2.0–3.5 s, “No face found” | ~2.2 s, “No face found in the first image.” | **1.45 s**, “Faces do not match.” | **2.48 s**, “No face found in the first image.” |
+| Preview pixels | 1920×1080 live frame | `1920x1080 · 57 KB` | `1920x1080 · 98 KB` | 1920×1080 live frame (v4l2src negotiates 1920×1080@30 MJPEG) |
+| Camera path | Chromium getUserMedia | nokhwa / V4L2 | nokhwa / V4L2 | WebKitGTK / GStreamer (**v4l2src**, user plugin dir) |
 
 The Slint E2E is the threaded `tests/e2e.rs` harness against the same real
 backend and real `/dev/video0`, so its stage timings are in-process and carry
-almost no polling granularity. Tauri reaches the camera step in 0.11 s, then
-WebKitGTK's `getUserMedia` fails before a frame exists: `Could not access
-camera. Please check permissions.` That is a host GStreamer gap, verified
-below, not a port defect.
+almost no polling granularity. Tauri is driven under Xvfb with xdotool:
+Verify → camera step 0.41 s → stream live 0.78 s → Capture 3.46 s → preview/
+Submit 3.96 s → Submit 4.06 s → dlib verdict 6.24 s; stage deltas
+capture→preview 0.50 s, submit→result 2.48 s.
 
-Electron/Rune E2E verdicts were negative because the room was empty during
-that run; Slint's live frame contained a face that did not match the enrolled
-portrait (“Faces do not match.”, 1.45 s). All three are real dlib round trips.
-The server-side curl rows above remain the precise backend anchor (~1.1 s).
+Electron/Rune/Tauri E2E verdicts were negative because the room was empty
+during those runs (“No face found …”); Slint's live frame contained a face
+that did not match the enrolled portrait (“Faces do not match.”, 1.45 s).
+All four are real dlib round trips. The server-side curl rows above remain
+the precise backend anchor (~1.1 s).
 
 ### Tauri camera capability (verified, not assumed)
 
@@ -130,18 +131,23 @@ this host:
 | Check | Result |
 |---|---|
 | `/dev/video0` present | yes (V4L2; Rune/Slint capture 1080p from it) |
-| `gst-inspect-1.0 v4l2src` | **No such element or plugin** |
-| GStreamer sources available | `pipewiresrc` only (no PipeWire daemon running) |
-| Tauri at camera step | `getUserMedia` rejects in ~0.1 s |
-| On-screen evidence | “Could not access camera. Please check permissions.” (toast OCR + 16 k pink/812 dark-red px) |
+| `gst-inspect-1.0 v4l2src` | present — `libgstvideo4linux2.so` from gst-plugins-good 1.28.9, extracted to `~/.local/share/gstreamer-1.0/plugins` (no root; system dirs untouched) |
+| v4l2 negotiation | `image/jpeg 1920×1080@30` via `gst-launch-1.0 v4l2src`, plus MJPEG→raw `jpegdec` chain |
+| `/dev/video0` access | user rw via ACL + `video` group (no udev/polkit change) |
+| Tauri permission | `tauri::Builder::on_permission_request` allows Camera/Microphone — WebKitGTK auto-denies `getUserMedia` when the embedder never handles `permission-request` |
+| Tauri at camera step | `getUserMedia` **granted**, stream live 0.78 s after Verify |
+| On-screen evidence | full flow: preview/Submit at 3.96 s, dlib verdict “No face found in the first image.” at 6.24 s (toast OCR + pixel counts in `e2e-tauri.json`) |
 
-So WebKitGTK cannot open the camera here even though the device node is
-healthy. Installing the distro `gst-plugins-good` package (which ships
-`v4l2src`; on Debian/Ubuntu the package is `gstreamer1.0-plugins-good`) or
-running a PipeWire daemon should unblock it; that is untested
-in this environment. The E2E records the reachable path honestly
-(`enter-roll → checkRoll 200 → camera step → camera error`) rather than
-faking a capture.
+Two host gaps had to close before the camera opened, both fixed without
+root: (1) the missing `v4l2src` plugin (user-dir extraction above; on a
+normal machine just install `gst-plugins-good` — on Debian/Ubuntu
+`gstreamer1.0-plugins-good` — or run a PipeWire daemon), and (2) the
+Tauri app never answering WebKitGTK's media-permission request
+(`src/main.rs` now allows Camera/Microphone). An app-side quirk remains:
+`App.jsx` renders `className="submit-button"` but `App.css` defines no
+`.submit-button` rule, so Submit is a default grey button — the harness
+aims it via bottom-strip OCR + TSV word boxes instead of the blue-blob
+finder used for Verify/Capture.
 
 ## 2. Why the native clients are faster here (not just “Rust vs JS”)
 
@@ -178,9 +184,10 @@ native state machine and element tree land at 140 MB and 0.95 % idle CPU.
   unreliable under Xvfb, but `xdotool type CS101 + Enter` did land in this run
   (OCR confirmed the roll and error toast). The authoritative Slint proof is
   still the headless threaded E2E, which dispatches real key events in-process.
-- **Tauri camera**: the host's GStreamer lacks `v4l2src`; the E2E records the
-  failure instead of substituting a fake camera. See the capability table in
-  §1.
+- **Tauri camera**: the host's GStreamer initially lacked `v4l2src` and the
+  app never answered WebKitGTK's media-permission request; both are now
+  fixed (user-dir plugin + `on_permission_request`), and the E2E runs the
+  full flow with a real dlib verdict. See the capability table in §1.
 - **“TESTO1” in screenshots** is tesseract OCR confusing `0`/`O`; checkRoll
   succeeded, so the typed roll was `TEST01`.
 - **Early Electron E2E attempts used `--use-fake-device-for-media-stream`**
@@ -264,6 +271,20 @@ Tauri/Slint track (2026-12-05):
    Verify again and full-frame OCR missed the dark-red toast. The harness now
    ignores blue blobs while a toast is up and OCRs a 3× top-band crop; it
    records the toast text, pixel evidence, and the `v4l2src` check.
+9. **Tauri camera blocked twice (FIXED, app + host).** First the host's
+   GStreamer had no `v4l2src` (fixed without root: gst-plugins-good 1.28.9
+   extracted to `~/.local/share/gstreamer-1.0/plugins`, verified with a real
+   1920×1080 MJPEG grab). Then `getUserMedia` was still denied before
+   touching GStreamer: WebKitGTK auto-denies `permission-request` when the
+   embedder never handles it — fixed with `on_permission_request` allowing
+   Camera/Microphone in `tauri-attendance-app/src/main.rs`. Full E2E then
+   went green (capture→preview 0.50 s, submit→verdict 2.48 s).
+10. **Tauri Submit button invisible to the blue-blob finder (HARNESS FIX).**
+    `App.jsx` renders `className="submit-button"` but `App.css` defines no
+    `.submit-button` rule, so preview renders a default grey button. The
+    harness locates it with a screenshot-relative bottom-strip crop +
+    tesseract TSV word boxes (requiring both “submit” and “cancel”) and
+    clicks its center.
 
 ## 5. Reproduce
 
@@ -320,7 +341,7 @@ python3 tools/measure-tauri.py --runs 3 --idle-s 30 --hz 10
 #      MONGODB_URI=<uri> PORT=5003 SESSION_KEY=<secret> FACE_API_URL=http://127.0.0.1:5004 \
 #        SCHOOL_TZ=Asia/Kolkata node backend/index.js
 python3 tools/e2e-clients.py rune        # xdotool-driven, real V4L2 camera
-python3 tools/e2e-tauri.py               # Xvfb + xdotool; records the camera verdict
+python3 tools/e2e-tauri.py               # Xvfb + xdotool; full capture→preview→submit→verdict flow
 python3 tools/e2e-electron-cdp.py        # CDP-driven; add --fake-camera if no /dev/video0
 
 # Slint's authoritative E2E: headless threaded harness, real backend + camera.
@@ -334,6 +355,10 @@ The instrumented copy is built from the checked-in `tools/eapp-perf-main.js`
 the §1 in-app rows). The stock app is untouched — the `dist/` rebuild with
 `VITE_SERVER` is the only repo-side build artifact change, and it is gitignored.
 
-If Tauri's E2E shows “Could not access camera”, check `gst-inspect-1.0
-v4l2src`: WebKitGTK needs that plugin (or a running PipeWire daemon). Slint
-and Rune bypass GStreamer via nokhwa/V4L2 and work regardless.
+If Tauri's E2E shows “Could not access camera”, check two things: (1)
+`gst-inspect-1.0 v4l2src` — WebKitGTK needs that plugin (distro package
+`gst-plugins-good`, or a running PipeWire daemon); without root it can be
+extracted to `~/.local/share/gstreamer-1.0/plugins`. (2) the release binary
+must contain the `on_permission_request` allow-list — WebKitGTK auto-denies
+otherwise. Slint and Rune bypass GStreamer via nokhwa/V4L2 and work
+regardless.

@@ -50,7 +50,15 @@ gst-inspect-1.0 v4l2src   # must print an element, not "No such element"
 On a host without it, `/dev/video0` can be perfectly healthy while Tauri
 shows “Could not access camera. Please check permissions.” in ~0.1 s. That
 is a host plugin gap, not an app bug; Rune/Slint bypass GStreamer via
-nokhwa/V4L2 and still capture.
+nokhwa/V4L2 and still capture. Without root, the plugin can be provided
+per-user by extracting `gst-plugins-good` into
+`~/.local/share/gstreamer-1.0/plugins` (GStreamer's default user scan dir,
+visible to the WebKit WebProcess).
+
+Media permission is handled in `src/main.rs`: WebKitGTK auto-denies
+`getUserMedia` unless the embedder answers `permission-request`, so the
+release build allows Camera/Microphone via `on_permission_request`. A
+binary built without it rejects the camera even with `v4l2src` present.
 
 ## Benchmarks
 
