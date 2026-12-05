@@ -168,38 +168,41 @@ def button_text(png, a):
     except Exception:
         return ""
 
-# Bottom button-row strip of the app window, upscaled for OCR. The preview
-# step's Submit button has NO solid fill (App.css defines .capture-button
-# but no .submit-button rule, so it renders as a default grey button), which
-# is why the blue-blob detector cannot see it. A cropped strip + tesseract
-# TSV word boxes locate it precisely instead.
-STRIP_GEO = {}
+# Bottom strip of the full screenshot, upscaled for OCR. The preview step's
+# Submit button has NO solid fill (App.css defines .capture-button but no
+# .submit-button rule, so it renders as a default grey button), which is why
+# the blue-blob detector cannot see it. A cropped strip + tesseract TSV word
+# boxes locate it precisely instead. The crop is screenshot-relative (full
+# width, bottom 38%%): window-geometry crops empirically miss the button row
+# while this exact crop reads Submit@92 / Cancel@90.
+STRIP_SNIP = r"""
+import sys, json
+from PIL import Image
+im = Image.open(sys.argv[1])
+w, h = im.size
+y0 = int(h*0.62)
+c = im.crop((0, y0, w, h))
+c.resize((c.width*2, c.height*2)).save(sys.argv[2])
+print(json.dumps({"y0": y0}))
+"""
 
 def submit_word(png):
     """Find the Submit button via bottom-strip crop + tesseract TSV.
 
+    Requires BOTH "submit" and "cancel" words (they are adjacent in the
+    button row) so a single-word misread can never trigger a blind click.
     Returns (word, x, y) in screenshot coords, or ("", None, None)."""
-    global STRIP_GEO
     try:
-        ox, oy, gw, gh = STRIP_GEO["ox"], STRIP_GEO["oy"], STRIP_GEO["gw"], STRIP_GEO["gh"]
         strip = png + ".strip.png"
-        r = subprocess.run(
-            [VENV_PY, "-c",
-             "import sys; from PIL import Image\n"
-             "im = Image.open(sys.argv[1])\n"
-             "x0, y0, x1, y1 = (int(v) for v in sys.argv[2:6])\n"
-             "c = im.crop((x0, y0, x1, y1))\n"
-             "c.resize((c.width*2, c.height*2)).save(sys.argv[6])",
-             png, str(ox), str(oy + int(gh * 0.62)), str(ox + gw), str(oy + gh),
-             strip],
-            capture_output=True, text=True, timeout=20, env=ENV)
+        r = subprocess.run([VENV_PY, "-c", STRIP_SNIP, png, strip],
+                           capture_output=True, text=True, timeout=20, env=ENV)
+        y0 = json.loads(r.stdout.strip().splitlines()[-1])["y0"]
         import os as _os
         if not _os.path.exists(strip):
             return "", None, None
         r = subprocess.run(["tesseract", strip, "stdout", "--psm", "6", "tsv"],
                            capture_output=True, text=True, timeout=30)
-        x0 = ox
-        y0 = oy + int(gh * 0.62)
+        sub = can = None
         for line in r.stdout.splitlines()[1:]:
             parts = line.split("\t")
             if len(parts) < 12 or parts[0] != "5":
@@ -210,10 +213,14 @@ def submit_word(png):
                 word = parts[11].strip().lower()
             except ValueError:
                 continue
-            if word.startswith("submit") and w > 10:
-                return ("submit", x0 + (left + w / 2.0) / 2.0,
-                        y0 + (top + h / 2.0) / 2.0)
-        return "", None, None
+            if w > 10 and word.startswith("submit"):
+                sub = (left, top, w, h)
+            elif w > 10 and word.startswith("cancel"):
+                can = (left, top, w, h)
+        if sub is None or can is None:
+            return "", None, None
+        left, top, w, h = sub
+        return ("submit", (left + w / 2.0) / 2.0, y0 + (top + h / 2.0) / 2.0)
     except Exception:
         return "", None, None
 
@@ -294,7 +301,6 @@ for line in geo.splitlines():
 ox, oy = [int(v) for v in m["pos"].split(",")]
 gw, gh = (m.get("geo") or "800x600").lower().split("x")
 gw, gh = int(gw), int(gh)
-STRIP_GEO.update(ox=ox, oy=oy, gw=gw, gh=gh)
 res["stages"]["geometry"] = geo.strip().replace("\n", " ")
 time.sleep(4)  # let first paint + webkit settle
 f0 = str(OUTDIR / "e2e-tauri-0-enter-roll.png")
