@@ -478,7 +478,9 @@ behavior-preserving change swaps engines. What optimization moved:
 deployment size (Rune −30%, Slint −33%, Tauri binary −45%, Electron
 idle/working RSS −9% via fewer processes) and the fetch-shim bundle
 (−20%). Runtime rows barely budged — honestly reported above.
-Row wins after: Slint 7, Rune 3, Tauri 1½, Electron 1½ (unchanged).
+Row wins after: Slint 9, Rune 2, Tauri 2½, Electron ½. Others' scores fell
+only because Slint's new lows reset the best-per-row denominator — their
+absolute numbers all improved (see rounds above).
 
 ### Round 4 — Slint software renderer default (adopted)
 
