@@ -99,20 +99,20 @@
    "working_note": "Verify Enter -> verdict, whole-tree per-poll; corroborated by 2 prior runs (167-168/178-189 MB, 36-37/77-78% CPU, n=29)"
   },
   "slint": {
-   "method": "headless threaded harness (i-slint-backend-testing) + real backend on :5003 + real /dev/video0; no Xvfb",
+   "method": "HEADED winit window under Xvfb :99 (IDENTISCAN_E2E_HEADED=1) + real backend on :5003 + real /dev/video0; same threaded driver flow",
    "enter_to_camera_s": 0.05,
-   "capture_click_to_preview_s": 1.002,
-   "submit_click_to_result_s": "1.35-1.45 (1.453 faces-do-not-match, 1.353 no-face)",
+   "capture_click_to_preview_s": "1.00-1.42 (1.002/1.053 headless, 1.419 headed)",
+   "submit_click_to_result_s": "1.35-1.46 (1.453/1.353 headless, 1.452 headed)",
    "preview_label": "1920x1080, 98 KB JPEG",
    "jpeg_bytes": 100335,
-   "result": "Faces do not match. (real dlib compare; live room frame vs enrolled portrait)",
+   "result": "No face found in the first image. (empty room, headed; earlier headless run: Faces do not match.)",
    "command": "IDENTISCAN_E2E=1 IDENTISCAN_SERVER=http://localhost:5003 cargo test --release --test e2e -- --nocapture",
-   "working_rss_mean_kb": 25956,
-   "working_rss_max_kb": 34576,
-   "working_cpu_mean_pct": 2.91,
-   "working_cpu_max_pct": 49.89,
-   "working_samples": 24,
-   "working_note": "Verify invoke -> verdict at 10 Hz sampler thread; HEADLESS test backend (no window/GPU), structurally leaner than windowed clients"
+   "working_rss_mean_kb": 116181,
+   "working_rss_max_kb": 129724,
+   "working_cpu_mean_pct": 15.84,
+   "working_cpu_max_pct": 99.87,
+   "working_samples": 29,
+   "working_note": "HEADED winit window: Verify invoke -> verdict at 10 Hz sampler thread (test binary embeds the app)"
   },
   "tauri": {
    "method": "Xvfb :99 + xdotool (WebKitGTK window, permission allowed), real backend on :5003, real /dev/video0 1920x1080 MJPEG, real dlib Flask :5004",

@@ -115,25 +115,29 @@ comparable render path.
 
 ### Client-perceived E2E (real apps, real backend, real camera, real dlib)
 
-| Step | Electron (CDP clicks) | Rune (xdotool) | Slint (headless harness) | Tauri (Xvfb clicks) |
+| Step | Electron (CDP clicks) | Rune (xdotool) | Slint (headed winit window) | Tauri (Xvfb clicks) |
 |---|---|---|---|---|
 | Enter → camera step (checkRoll round trip) | **0.01–0.3 s** (CDP click, backend warm) | 0.08–0.18 s | 0.05 s | 0.41 s (live/countdown at 0.78 s) |
-| Capture click → preview | **0.5 s** (canvas drawImage + toBlob, 1080p) | 1.1–1.8 s (V4L2 open + 350 ms settle + 1080p grab + JPEG + UI) | 1.00–1.05 s (same V4L2 + 350 ms settle + 1080p grab + JPEG + UI) | **0.50 s** (canvas drawImage + toBlob, 1080p) |
-| Submit → result toast | 1.5–3.5 s, “No face found” (3 runs) | 2.2–4.1 s, “No face found in the first image.” | **1.35–1.45 s**, “Faces do not match.” / “No face found …” | 2.48 s, “No face found in the first image.” |
-| During working flow, Verify→verdict (whole-tree RSS mean/max, CPU mean/max per poll) | 748 / 805 MB, 25.7 / 109.8% (n=10, 6 procs) | 171 / 174 MB, 35.1 / 48.8% (n=9; corroborated n=29) | **25 / 34 MB**, **2.9 / 49.9%** (n=24, headless — no window/GPU) | 488 / 498 MB, 64.8 / 77.5% (n=9, 3 procs) |
+| Capture click → preview | **0.5 s** (canvas drawImage + toBlob, 1080p) | 1.1–1.8 s (V4L2 open + 350 ms settle + 1080p grab + JPEG + UI) | 1.00–1.42 s (same V4L2 + 350 ms settle + 1080p grab + JPEG + UI; 1.42 headed) | **0.50 s** (canvas drawImage + toBlob, 1080p) |
+| Submit → result toast | 1.5–3.5 s, “No face found” (3 runs) | 2.2–4.1 s, “No face found in the first image.” | **1.35–1.46 s**, “Faces do not match.” / “No face found …” | 2.48 s, “No face found in the first image.” |
+| During working flow, Verify→verdict (whole-tree RSS mean/max, CPU mean/max) | 748 / 805 MB, 25.7 / 109.8% (n=10, 6 procs) | 171 / 174 MB, 35.1 / **48.8%** (n=9; corroborated n=29) | **116 / 130 MB**, **15.8%** / 99.9% (n=29, headed winit window) | 488 / 498 MB, 64.8 / 77.5% (n=9, 3 procs) |
 | Preview pixels | 1920×1080 live frame | `1920x1080 · 57 KB` | `1920x1080 · 98 KB` | 1920×1080 live frame (v4l2src negotiates 1920×1080@30 MJPEG) |
 | Camera path | Chromium getUserMedia | nokhwa / V4L2 | nokhwa / V4L2 | WebKitGTK / GStreamer (**v4l2src**, user plugin dir) |
 
 The Slint E2E is the threaded `tests/e2e.rs` harness against the same real
 backend and real `/dev/video0`, so its stage timings are in-process and carry
-almost no polling granularity. Tauri is driven under Xvfb with xdotool:
+almost no polling granularity. It runs headed (`IDENTISCAN_E2E_HEADED=1`)
+under Xvfb with a real winit window, so its working-flow resources are
+directly comparable with the other windowed clients. Tauri is driven under
+Xvfb with xdotool:
 Verify → camera step 0.41 s → stream live 0.78 s → Capture 3.46 s → preview/
 Submit 3.96 s → Submit 4.06 s → dlib verdict 6.24 s; stage deltas
 capture→preview 0.50 s, submit→result 2.48 s.
 
 Electron/Rune/Tauri E2E verdicts were negative because the room was empty
-during those runs (“No face found …”); Slint's live frame contained a face
-that did not match the enrolled portrait (“Faces do not match.”, 1.45 s).
+during those runs (“No face found …”); one headless Slint run caught a face
+that did not match the enrolled portrait (“Faces do not match.”, 1.45 s),
+while the headed Slint run also saw an empty room (“No face found …”).
 All four are real dlib round trips. The server-side curl rows above remain
 the precise backend anchor (~1.1 s).
 
@@ -198,7 +202,8 @@ native state machine and element tree land at 140 MB and 0.95 % idle CPU.
 - **Slint windowed input**: the checked-in README warns XTEST keys are
   unreliable under Xvfb, but `xdotool type CS101 + Enter` did land in this run
   (OCR confirmed the roll and error toast). The authoritative Slint proof is
-  still the headless threaded E2E, which dispatches real key events in-process.
+  the threaded E2E, which dispatches real key events in-process — headed
+  under Xvfb for the working-flow resources, headless otherwise.
 - **Tauri camera**: the host's GStreamer initially lacked `v4l2src` and the
   app never answered WebKitGTK's media-permission request; both are now
   fixed (user-dir plugin + `on_permission_request`), and the E2E runs the
@@ -366,9 +371,11 @@ python3 tools/e2e-clients.py rune        # xdotool-driven, real V4L2 camera
 python3 tools/e2e-tauri.py               # Xvfb + xdotool; full capture→preview→submit→verdict flow
 python3 tools/e2e-electron-cdp.py        # CDP-driven; add --fake-camera if no /dev/video0
 
-# Slint's authoritative E2E: headless threaded harness, real backend + camera.
-# (No Xvfb; prints per-stage timings as an "E2E METRICS {...}" line.)
-(cd slint-attendance-app && IDENTISCAN_E2E=1 IDENTISCAN_SERVER=http://localhost:5003 \
+# Slint's authoritative E2E: threaded harness, real backend + camera. Headless
+# by default; headed (real window, for resource parity) with Xvfb:
+# (prints per-stage timings as "E2E METRICS {...}" plus "E2E RESOURCES {...}").
+(cd slint-attendance-app && DISPLAY=:99 IDENTISCAN_E2E=1 IDENTISCAN_E2E_HEADED=1 \
+  IDENTISCAN_SERVER=http://localhost:5003 \
   cargo test --release --test e2e -- --nocapture)
 ```
 
