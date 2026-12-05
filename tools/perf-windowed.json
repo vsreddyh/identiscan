@@ -31,19 +31,19 @@
     ]
    },
    "rune": {
-    "own_tree_bytes": 58569368,
+    "own_tree_bytes": 39991376,
     "sys_libs_count": 4,
     "sys_libs_bytes": 4019168,
-    "total_bytes": 62588536,
-    "total_mib": 59.69,
+    "total_bytes": 44010544,
+    "total_mib": 41.97,
     "own_file": "identiscan-rune 58.6 MB, self-contained (libc/libm/libgcc/ld only)"
    },
    "tauri": {
-    "own_tree_bytes": 11687928,
+    "own_tree_bytes": 6427048,
     "sys_libs_count": 143,
     "sys_libs_bytes": 285339192,
-    "total_bytes": 297027120,
-    "total_mib": 283.27,
+    "total_bytes": 291766240,
+    "total_mib": 278.25,
     "top_sys": [
      "libwebkit2gtk 94.0 MiB",
      "libjavascriptcoregtk 38.7 MiB",
@@ -52,13 +52,14 @@
     "dlopen_caveat": "GStreamer plugins not in ldd closure: system dir 17.2 MB + user v4l2src/good plugins 8.5 MB"
    },
    "slint": {
-    "own_tree_bytes": 33450248,
+    "own_tree_bytes": 22490832,
     "sys_libs_count": 12,
     "sys_libs_bytes": 6885168,
-    "total_bytes": 40335416,
-    "total_mib": 38.47,
+    "total_bytes": 29376000,
+    "total_mib": 28.02,
     "own_file": "identiscan-slint 33.5 MB (freetype/fontconfig/png/z only)"
-   }
+   },
+   "build": "thin LTO + codegen-units=1 + strip=symbols (opt/kiosk-quick-wins d3e74ae); validated by full E2E on all four (features intact)"
   }
  },
  "e2e_client_perceived": {

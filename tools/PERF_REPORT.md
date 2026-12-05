@@ -42,12 +42,12 @@ dropped, zero unresolved):
 | Deployment footprint (measured) | Own tree | System libs (count) | **Total** |
 |---|---|---|---|
 | Electron (bundled Chromium) | 274.3 MiB (dist dir) | 95.2 MiB (93) | **369.5 MiB** |
-| Rune (self-contained single file) | 55.9 MiB | 3.8 MiB (4: libc/libm/libgcc/ld) | **59.7 MiB** |
-| Tauri (binary + system WebKitGTK) | 11.1 MiB | 272.1 MiB (143: libwebkit2gtk 94 + libjavascriptcoregtk 39 + libicudata 32 + …) | **283.3 MiB** |
-| Slint (binary + font libs) | 31.9 MiB | 6.6 MiB (12: freetype/fontconfig/png/z + libc) | **38.5 MiB** |
+| Rune (self-contained single file) | 38.1 MiB | 3.8 MiB (4: libc/libm/libgcc/ld) | **42.0 MiB** |
+| Tauri (binary + system WebKitGTK) | 6.1 MiB | 272.1 MiB (143: libwebkit2gtk 94 + libjavascriptcoregtk 39 + libicudata 32 + …) | **278.3 MiB** |
+| Slint (binary + font libs) | 21.5 MiB | 6.6 MiB (12: freetype/fontconfig/png/z + libc) | **28.0 MiB** |
 
 So with the engine cost included, Slint is the lightest deployment
-(**38.5 MiB**), then Rune (59.7 MiB), then Tauri (283.3 MiB — the system
+(**28.0 MiB** post-LTO), then Rune (42.0 MiB), then Tauri (278.3 MiB — the system
 WebKitGTK stack dominates), then Electron (369.5 MiB). Caveat: `ldd`
 misses `dlopen`'d plugins — for Tauri that is the GStreamer system dir
 (17.2 MiB) plus the user-dir `gst-plugins-good` set (8.5 MiB).
@@ -395,3 +395,35 @@ extracted to `~/.local/share/gstreamer-1.0/plugins`. (2) the release binary
 must contain the `on_permission_request` allow-list — WebKitGTK auto-denies
 otherwise. Slint and Rune bypass GStreamer via nokhwa/V4L2 and work
 regardless.
+
+## 7. Optimization pass (`opt/kiosk-quick-wins`)
+
+Features and flow frozen; only behavior-preserving changes. Baseline is §1.
+
+### Round 1 — release build flags (thin LTO + `codegen-units = 1` + `strip = "symbols"`)
+
+Same `[profile.release]` in all three Rust crates. `panic = "abort"`
+deliberately excluded: Rune catches panics across crates
+(`panic_recovery`), which abort would break. No source changes at all.
+
+| Binary | Before | After | Δ |
+|---|---|---|---|
+| Rune | 58,569,368 (55.9 MiB) | 39,991,376 (38.1 MiB) | **−31.7%** |
+| Slint | 33,450,248 (31.9 MiB) | 22,490,832 (21.5 MiB) | **−32.8%** |
+| Tauri | 11,687,928 (11.1 MiB) | 6,427,048 (6.1 MiB) | **−45.0%** |
+
+Deployment totals move to Rune 42.0, Slint 28.0, Tauri 278.3 MiB (system
+WebKitGTK still dominates Tauri; the binary itself nearly halved).
+Build cost (12-core, `nice -n 15 -j4`): Rune 6m10s, Slint 3m19s, Tauri 1m55s.
+
+Validation: full E2E on all four LTO binaries — camera → preview → result,
+`status: done` everywhere, zero flow changes. Capture→preview times
+(purely local, backend-independent) corroborate §1: Electron 0.52,
+Rune 1.27, Tauri 0.49, Slint 1.00 s. Working-phase resources also
+corroborate §1 within run variance (Electron 754/813 MB, Rune 176/187 MB,
+Tauri 477/498 MB, Slint 106/117 MB).
+Caveat: the dlib face service was absent for this validation run, so a
+protocol-compatible stub answered `compare` instantly — submit→verdict
+times from that run (0.05–0.52 s) measure client+network only and are NOT
+§1 replacements. Smoke spawn→mapped (bare launch, no backend):
+Rune 92, Slint 202, Tauri 194 ms.
