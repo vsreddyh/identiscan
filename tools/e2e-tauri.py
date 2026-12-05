@@ -3,16 +3,21 @@
 
 Strategy (kiosk-faithful, robust to flaky xdotool key delivery):
 - type TEST01 with `xdotool type` (proven reliable: all chars always land)
-- click action buttons with the mouse; Verify/Capture/Submit share one
-  blue (#3b82f6) background, found as pixel blobs (no OCR needed to aim)
-- after clicking Verify: 10 Hz screenshot burst; per frame (numpy, fast):
-  blue-blob position + pink-toast pixel count; if a NEW blue blob appears
-  at a different height (camera step painted) click it immediately
-- OCR (2x) only on frames where something changed -> stage timings
+- click action buttons with the mouse. Verify/Capture/Submit share the same
+  blue (#3b82f6) background, so each frame is a single screenshot+analysis:
+  the largest blue connected component gives the button, and its cropped
+  white-on-blue label is OCR'd to know which step we are on
+  ("Capture Photo" vs "Submit") without mistaking video pixels for a button
+- camera step is "live" only when the yellow auto-cancel countdown exists;
+  it is rendered after getUserMedia resolves, so it proves the stream opened
+- click Capture, wait for the blue button label to become "Submit" (preview),
+  click Submit, then stop on the verdict: pale-green success box OR the
+  pink/dark-red error toast (e.g. "Faces do not match." is still a verdict)
+- stage timings are wall-clock deltas around those clicks
 
-Expected terminus: getUserMedia rejects (no v4l2src, no PipeWire daemon) ->
-"Could not access camera" toast, no preview, no submit. Whatever is
-reachable is timed and documented honestly.
+Both termini are honest: with v4l2src missing, getUserMedia rejects and the
+run records the camera-error path; with it present, the full capture ->
+preview -> submit -> verdict path is timed.
 Standalone: does not import shared tools/*. Writes $PERF_OUTDIR/e2e-tauri.json.
 """
 import json, os, subprocess, sys, time
@@ -43,48 +48,125 @@ def curl(url, timeout=8):
             "-w", "%{http_code}:%{time_total}", url], timeout=timeout + 5)
     return r.stdout.strip()
 
+_v4l = sh(["gst-inspect-1.0", "v4l2src"])
 res["pre"] = {
     "backend_checkRoll_TEST01": curl("http://localhost:5003/admin/checkRoll?rollNumber=TEST01"),
     "frontend_1420": curl("http://localhost:1420/"),
-    "v4l2src": ("present" if sh(["gst-inspect-1.0", "v4l2src"]).returncode == 0 else "MISSING"),
+    "v4l2src": ("present" if _v4l.returncode == 0 else "MISSING"),
+    "v4l2src_filename": next((ln.split("Filename", 1)[1].strip()
+                              for ln in _v4l.stdout.splitlines()
+                              if "Filename" in ln), None),
     "dev_video": sorted(str(p) for p in Path("/dev").glob("video*")),
 }
 print("pre:", json.dumps(res["pre"]), flush=True)
 
-ANALYZE = r"""
-import sys, numpy as np
+# One subprocess per frame: screenshot + pixel classification. The largest
+# blue connected component is the active blue button (if any); we also count
+# the toast/success/countdown background colours.
+CAPTURE = r"""
+import sys, json, numpy as np
 from PIL import Image
-a = np.array(Image.open(sys.argv[1]).convert('RGB')).astype(int)
-blue = ((abs(a[:,:,0]-59)<40)&(abs(a[:,:,1]-130)<40)&(abs(a[:,:,2]-246)<40))
+import mss
+path = sys.argv[1]
+with mss.mss() as s:
+    s.shot(mon=1, output=path)
+a = np.array(Image.open(path).convert('RGB')).astype(int)
+blue = ((abs(a[:,:,0]-59)<45)&(abs(a[:,:,1]-130)<45)&(abs(a[:,:,2]-246)<45))
 pink = ((abs(a[:,:,0]-254)<14)&(abs(a[:,:,1]-226)<14)&(abs(a[:,:,2]-226)<14))
 dred = ((a[:,:,0]>150)&(a[:,:,0]<220)&(a[:,:,1]<80)&(a[:,:,2]<80))
-n = int(blue.sum())
-if n > 0:
-    ys, xs = np.where(blue)
-    print(f"blue n={n} cx={xs.mean():.0f} cy={ys.mean():.0f}")
-else:
-    print("blue n=0")
-print(f"pink={int(pink.sum())} darkred={int(dred.sum())}")
+green = ((abs(a[:,:,0]-220)<14)&(abs(a[:,:,1]-252)<10)&(abs(a[:,:,2]-231)<14))
+yellow = ((abs(a[:,:,0]-254)<10)&(abs(a[:,:,1]-249)<12)&(abs(a[:,:,2]-195)<20))
+out = {"pink": int(pink.sum()), "darkred": int(dred.sum()),
+       "green": int(green.sum()), "yellow": int(yellow.sum()),
+       "blue_area": int(blue.sum())}
+if out["blue_area"]:
+    x0 = y0 = 0; x1 = y1 = 0; cx = cy = 0.0; area = out["blue_area"]
+    try:
+        import cv2
+        num, labels, stats, cents = cv2.connectedComponentsWithStats(
+            blue.astype('uint8'), 8)
+        # Buttons are solid, wide, short rectangles sitting below the video
+        # area. Prefer button-shaped components and, among them, the lowest
+        # one, so a blue object inside the camera frame cannot win.
+        cand = []
+        for k in range(1, num):
+            x, y, w, h, area = (int(v) for v in stats[k])
+            if 18 <= h <= 90 and w >= 45 and w / max(h, 1) >= 1.2:
+                fill = area / float(w * h)
+                if fill >= 0.55:
+                    cand.append((float(cents[k][1]), x, y, w, h, area))
+        if cand:
+            _, x, y, w, h, area = max(cand, key=lambda c: c[0])
+        else:
+            idx = 1 + int(np.argmax(stats[1:, 4]))
+            x, y, w, h, area = (int(v) for v in stats[idx])
+        x0, y0, x1, y1 = x, y, x + w, y + h
+        cx, cy = x + w / 2.0, y + h / 2.0
+    except Exception:
+        # numpy-only fallback (no cv2): dense horizontal rows are the button.
+        rows = blue.sum(axis=1)
+        runs, s = [], None
+        for yy, v in enumerate(rows):
+            if v >= 45 and s is None:
+                s = yy
+            elif v < 45 and s is not None:
+                runs.append((s, yy)); s = None
+        if s is not None:
+            runs.append((s, len(rows)))
+        cand = []
+        for yy0, yy1 in runs:
+            xs = np.where(blue[yy0:yy1].any(axis=0))[0]
+            if not len(xs):
+                continue
+            w = int(xs.max() - xs.min() + 1); h = yy1 - yy0
+            if 18 <= h <= 90 and w >= 45 and w / max(h, 1) >= 1.2:
+                cand.append((yy1, int(xs.min()), yy0, w, h))
+        if cand:
+            _, x0, y0, w, h = max(cand)
+            x1, y1 = x0 + w, y0 + h
+        else:
+            ys, xs = np.where(blue)
+            x0, y0, x1, y1 = int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())
+        cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    out.update(bx0=x0, by0=y0, bx1=x1, by1=y1, cx=cx, cy=cy, area=int(area))
+print(json.dumps(out))
 """
 
-def analyze(png):
-    r = subprocess.run([VENV_PY, "-c", ANALYZE, png],
-                       capture_output=True, text=True, timeout=30, env=ENV)
-    d = {}
-    for line in r.stdout.splitlines():
-        if line.startswith("blue"):
-            for kv in line.split()[1:]:
-                k, v = kv.split("="); d[k] = float(v)
-        elif line.startswith("pink"):
-            for kv in line.split():
-                k, v = kv.split("="); d[k] = float(v)
-    return d
+# Crop the detected button, turn white label -> black on white, then OCR.
+BUTTON = r"""
+import sys
+from PIL import Image
+x0, y0, x1, y1 = (int(v) for v in sys.argv[2:6])
+pad = 5
+im = Image.open(sys.argv[1]).convert('L')
+c = im.crop((max(0, x0-pad), max(0, y0-pad),
+             min(im.width, x1+pad), min(im.height, y1+pad)))
+bw = c.point(lambda p: 0 if p > 170 else 255)
+bw = bw.resize((bw.width*3, bw.height*3))
+bw.save(sys.argv[6])
+"""
 
-def shot(path):
-    r = subprocess.run([VENV_PY, "-c",
-        "import mss,sys\nwith mss.MSS() as s:\n    s.shot(mon=1, output=sys.argv[1])", path],
-        capture_output=True, text=True, timeout=30, env=ENV)
-    return os.path.exists(path)
+def frame(path):
+    r = subprocess.run([VENV_PY, "-c", CAPTURE, path],
+                       capture_output=True, text=True, timeout=30, env=ENV)
+    try:
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    except Exception:
+        return {}
+
+def button_text(png, a):
+    if not a.get("bx1"):
+        return ""
+    out = png + ".btn.png"
+    try:
+        subprocess.run([VENV_PY, "-c", BUTTON, png, str(a["bx0"]), str(a["by0"]),
+                        str(a["bx1"]), str(a["by1"]), out],
+                       capture_output=True, text=True, timeout=20, env=ENV)
+        r = subprocess.run(["tesseract", out, "stdout", "--psm", "7"],
+                           capture_output=True, text=True, timeout=30)
+        return " ".join(r.stdout.lower().split())
+    except Exception:
+        return ""
 
 def ocr_text(png, scale=2):
     if scale != 1:
@@ -164,11 +246,11 @@ ox, oy = [int(v) for v in m["pos"].split(",")]
 res["stages"]["geometry"] = geo.strip().replace("\n", " ")
 time.sleep(4)  # let first paint + webkit settle
 f0 = str(OUTDIR / "e2e-tauri-0-enter-roll.png")
-shot(f0)
-base = analyze(f0)
-print("enter-roll frame:", base, flush=True)
+a0 = frame(f0)
+print("enter-roll frame:", a0, flush=True)
 txt0 = ocr_text(f0)
 res["stages"]["enter_roll_seen"] = "Identiscan" in txt0
+res["stages"]["enter_roll_button"] = button_text(f0, a0)
 
 # ---- type roll (reliable path) ----
 sh(["xdotool", "windowfocus", "--sync", wid])
@@ -177,18 +259,18 @@ t_type = time.time()
 sh(["xdotool", "type", "TEST01"])
 time.sleep(0.8)
 f1 = str(OUTDIR / "e2e-tauri-1-typed.png")
-shot(f1)
-a1 = analyze(f1)
+a1 = frame(f1)
 txt1 = ocr_text(f1)
 typed_ok = "TEST01" in txt1.replace("O", "0").replace(" ", "")
 res["stages"]["typed"] = {"t_s": round(time.time() - t_type, 2), "blue": a1,
-                          "text_has_roll": typed_ok}
+                          "text_has_roll": typed_ok,
+                          "button": button_text(f1, a1)}
 print("typed:", a1, "roll seen:", typed_ok, flush=True)
-assert a1.get("n", 0) > 3000, "Verify button did not enable (no blue blob)"
-vx, vy = a1["cx"] + ox, a1["cy"] + oy
-res["stages"]["verify_xy"] = [vx, vy]
+assert a1.get("area", 0) > 3000, "Verify button did not enable (no blue blob)"
+vx, vy = a1["cx"], a1["cy"]
+res["stages"]["verify_xy"] = [round(vx), round(vy)]
 
-# ---- click Verify + reactive burst ----
+# ---- click Verify, then drive the real app stage by stage ----
 rss_cpu = []
 events = []
 sh(["xdotool", "windowfocus", "--sync", wid])
@@ -197,55 +279,138 @@ t_enter = time.time()
 click(vx, vy)
 events.append({"ev": "clicked Verify", "t_s": 0.0})
 print("clicked Verify", flush=True)
-prev_blue = (a1.get("cx"), a1.get("cy"))
-clicked_capture = None
-t_end = t_enter + 14
+
+CAMERA_SETTLE = 2.0      # let the first v4l2 frame reach videoWidth (Electron/Tauri 0x0 race)
+BLUE_MIN = 1200
+t_camera_step = t_camera = t_capture = t_preview = t_submit = t_result = None
+state = "camera"
+capture_retries = 0
+last_button = ""
 i = 0
+t_end = t_enter + 45
 while time.time() < t_end:
     t = time.time() - t_enter
     fp = str(OUTDIR / f"e2e-tauri-b{i:02d}.png")
-    if shot(fp):
-        a = analyze(fp)
-        blue_xy = (a.get("cx"), a.get("cy")) if a.get("n", 0) > 3000 else None
-        toast = a.get("pink", 0) > 8000
-        # state change vs previous frame's classification
-        if blue_xy != prev_blue or toast != events[-1].get("toast", False):
-            o = ocr_text(fp)
-            ev = {"t_s": round(t, 2), "blue_xy": blue_xy, "toast": toast,
-                  "text": o.replace("\n", " | ")[:200]}
-            # reactive: new blue blob far from Verify's spot => camera/submit step.
-            # Never do this once a toast is up: the toast shifts the layout and
-            # the "new" blob is just Verify again.
-            if (blue_xy and abs(blue_xy[1] - a1["cy"]) > 50
-                    and clicked_capture is None and not toast):
-                click(blue_xy[0] + ox, blue_xy[1] + oy)
-                ev["ev"] = "clicked NEW blue blob (camera/submit?)"
-                clicked_capture = {"t_s": round(t, 2), "xy": blue_xy}
-            else:
-                ev["ev"] = "frame changed"
-            events.append(ev)
-            print(ev, flush=True)
-            prev_blue = blue_xy
+    a = frame(fp)
+    blue_ok = a.get("area", 0) > BLUE_MIN
+    toast = a.get("pink", 0) > 8000 and a.get("darkred", 0) > 300
+    success = a.get("green", 0) > 5000 and not blue_ok and a.get("yellow", 0) < 1500
+    countdown = a.get("yellow", 0) > 3000
+
+    if success:
+        t_result = time.time()
+        events.append({"ev": "success box", "t_s": round(t - t_enter, 2)})
+        print("success box", flush=True)
+        break
+    if toast:
+        t_result = time.time()
+        events.append({"ev": "toast", "t_s": round(t - t_enter, 2),
+                       "state": state})
+        print("toast in state", state, flush=True)
+        break
+
+    if state == "camera":
+        # Camera step painted: the wide enter-roll Verify button becomes the
+        # narrow Capture button (checkRoll has returned). This is the metric
+        # comparable with the other clients' "enter -> camera step".
+        if blue_ok and t_camera_step is None and (a["bx1"] - a["bx0"]) < 300:
+            t_camera_step = time.time()
+            events.append({"ev": "camera step painted",
+                           "t_s": round(t_camera_step - t_enter, 2)})
+        if countdown and blue_ok:
+            t_camera = time.time()
+            events.append({"ev": "camera live (countdown + Capture)",
+                           "t_s": round(t_camera - t_enter, 2)})
+            print("camera live", flush=True)
+            # A user waits for the preview before tapping; this also avoids
+            # the shared React capture race where videoWidth is still 0.
+            time.sleep(CAMERA_SETTLE)
+            fs = str(OUTDIR / f"e2e-tauri-capture{i:02d}.png")
+            a = frame(fs)
+            if a.get("area", 0) <= BLUE_MIN:
+                i += 1
+                continue
+            last_button = button_text(fs, a)
+            events.append({"ev": "capture button", "text": last_button,
+                           "t_s": round(time.time() - t_enter, 2)})
+            click(a["cx"], a["cy"])
+            t_capture = time.time()
+            events.append({"ev": "clicked Capture + PREVIEW_WAIT",
+                           "t_s": round(t_capture - t_enter, 2)})
+            print("clicked Capture", last_button, flush=True)
+            state = "preview"
+            i += 1
+            continue
+    elif state == "preview":
+        label = button_text(fp, a) if blue_ok else ""
+        # Fallback for a missed crop OCR: the preview step's full frame
+        # contains the Submit button label. Only pay for full OCR when the
+        # per-button read has been empty for a while.
+        if (not label and t_capture is not None
+                and time.time() - t_capture > 2.5 and blue_ok):
+            if "submit" in ocr_text(fp).lower():
+                label = "submit"
+        if label != last_button:
+            events.append({"ev": "button label change", "text": label,
+                           "t_s": round(t - t_enter, 2)})
+            last_button = label
+            print("button now:", label, flush=True)
+        if "submit" in label:
+            t_preview = time.time()
+            events.append({"ev": "preview ready (Submit) + RESULT_WAIT",
+                           "t_s": round(t_preview - t_enter, 2)})
+            click(a["cx"], a["cy"])
+            t_submit = time.time()
+            events.append({"ev": "clicked Submit",
+                           "t_s": round(t_submit - t_enter, 2)})
+            print("clicked Submit", flush=True)
+            state = "verdict"
+            i += 1
+            continue
+        # If the 0x0 capture race swallowed the first click, the camera step
+        # stays up with its countdown; retry once or twice.
+        if ("capture" in label and t_capture is not None
+                and time.time() - t_capture > 3.0 and capture_retries < 2):
+            events.append({"ev": "capture retry", "text": label,
+                           "t_s": round(t - t_enter, 2)})
+            click(a["cx"], a["cy"])
+            t_capture = time.time()
+            capture_retries += 1
+            print("capture retry", flush=True)
+
     rss, cpu, n = sample_tree(p.pid)
     rss_cpu.append((round(t, 2), rss, cpu, n))
     i += 1
-    time.sleep(0.09)
+    time.sleep(0.05)
 
 res["stages"]["burst_frames"] = i
 res["stages"]["events"] = events
-res["stages"]["clicked_capture"] = clicked_capture
 if rss_cpu:
     res["stages"]["rss_mean_kb"] = round(sum(r[1] for r in rss_cpu) / len(rss_cpu))
     res["stages"]["rss_max_kb"] = max(r[1] for r in rss_cpu)
     res["stages"]["cpu_mean_pct"] = round(sum(r[2] for r in rss_cpu) / len(rss_cpu), 2)
     res["stages"]["cpu_max_pct"] = round(max(r[2] for r in rss_cpu), 2)
 
-# ---- final state screenshot + verdict ----
+def delta(a, b):
+    return round(b - a, 3) if a is not None and b is not None else None
+
+res["stages"].update({
+    "enter_to_camera_step_s": delta(t_enter, t_camera_step),
+    "enter_to_camera_s": delta(t_enter, t_camera),
+    "capture_click_to_preview_s": delta(t_capture, t_preview),
+    "submit_click_to_result_s": delta(t_submit, t_result),
+    "camera_live": t_camera is not None,
+    "preview_reached": t_preview is not None,
+    "result_reached": t_result is not None,
+    "capture_retries": capture_retries,
+})
+
+# ---- final state screenshot + verdict text ----
 fout = str(OUTDIR / "e2e-tauri-2-final.png")
-shot(fout)
+fa = frame(fout)
 final_txt = ocr_text(fout)
 res["stages"]["final_text"] = final_txt.replace("\n", " | ")[:300]
-# The dark-red camera toast is small at 1x and tesseract misses it on the
+# The dark-red error toast is small at 1x and tesseract misses it on the
 # full frame. Crop the top band and OCR it at 3x, and keep the pixel check
 # as independent evidence.
 toast_txt = ""
@@ -264,19 +429,23 @@ try:
     toast_txt = r.stdout.strip()
 except Exception as e:
     res["stages"]["toast_ocr_error"] = str(e)
-fa = analyze(fout)
 toast_pixels = fa.get("pink", 0) > 8000 and fa.get("darkred", 0) > 300
-camera_unavailable = toast_pixels or "could not access camera" in (toast_txt + final_txt).lower()
-first_toast = next((e["t_s"] for e in events if e.get("toast")), None)
+camera_unavailable = (t_camera is None and
+                      (toast_pixels or "could not access camera" in (toast_txt + final_txt).lower()))
+first_toast = next((e["t_s"] for e in events if e["ev"] == "toast"), None)
 res["stages"]["final_toast"] = {
     "text": toast_txt or None,
     "pink_px": fa.get("pink"),
     "darkred_px": fa.get("darkred"),
+    "green_px": fa.get("green"),
 }
 res["stages"]["camera_capability"] = {
-    "get_user_media": "rejected" if camera_unavailable else "unknown",
+    "get_user_media": ("rejected" if camera_unavailable
+                       else ("granted" if t_camera is not None else "unknown")),
     "gst_v4l2src": res["pre"]["v4l2src"],
+    "v4l2src_filename": res["pre"]["v4l2src_filename"],
     "device_nodes": res["pre"]["dev_video"],
+    "verify_to_camera_s": delta(t_enter, t_camera),
     "verify_to_error_s": first_toast,
     "evidence": toast_txt or ("toast pixels" if toast_pixels else None),
     "reason": ("WebKitGTK's GStreamer has no v4l2src plugin (only a PipeWire "
@@ -284,13 +453,25 @@ res["stages"]["camera_capability"] = {
                "/dev/video0 even though the node exists")
               if camera_unavailable else None,
 }
+markers = res["stages"].setdefault("final_markers", [])
 if camera_unavailable:
-    res["stages"].setdefault("final_markers", []).append("Could not access camera")
+    markers.append("Could not access camera")
+if t_camera is not None:
+    markers.append("camera live")
+if t_preview is not None:
+    markers.append("preview")
+if t_result is not None:
+    markers.append("result")
 for key in ("Attendance marked", "Could not access camera", "Timeout",
-            "Student not found", "Verification failed", "Capture Photo", "Submit"):
-    if key.lower() in final_txt.lower() and key not in res["stages"].get("final_markers", []):
-        res["stages"].setdefault("final_markers", []).append(key)
-print("final markers:", res["stages"].get("final_markers"), flush=True)
+            "Student not found", "Verification failed", "Faces do not match",
+            "No face found", "Failed to mark attendance"):
+    if key.lower() in (final_txt + " " + toast_txt).lower() and key not in markers:
+        markers.append(key)
+print("result text:", res["stages"]["final_toast"]["text"], flush=True)
+print("stage timings:", {k: res["stages"][k] for k in (
+    "enter_to_camera_s", "capture_click_to_preview_s",
+    "submit_click_to_result_s")}, flush=True)
+print("final markers:", markers, flush=True)
 print("camera capability:", json.dumps(res["stages"]["camera_capability"]), flush=True)
 
 p.terminate()
