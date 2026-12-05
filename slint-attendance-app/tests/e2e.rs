@@ -7,6 +7,13 @@
 //!   IDENTISCAN_E2E=1 IDENTISCAN_SERVER=http://localhost:5003 \
 //!     cargo test --test e2e -- --nocapture
 //!
+//! Headed (real winit window + renderer, for resource parity with the
+//! windowed Electron/Rune/Tauri clients):
+//!
+//!   DISPLAY=:99 IDENTISCAN_E2E=1 IDENTISCAN_E2E_HEADED=1 \
+//!   IDENTISCAN_SERVER=http://localhost:5003 \
+//!     cargo test --release --test e2e -- --nocapture
+//!
 //! Why this shape (single #[test], loop on the test thread): the
 //! system-time testing backend allows exactly one init per process and
 //! binds the platform to the init thread, and `invoke_from_event_loop`
@@ -85,8 +92,13 @@ fn full_flow_against_real_backend() {
         return;
     }
 
-    i_slint_backend_testing::init_integration_test_with_system_time();
-    eprintln!("E2E dbg: backend inited");
+    // Headed mode skips the testing backend so the real winit backend
+    // (window + renderer) initializes instead — same flow, fair RSS/CPU.
+    let headed = std::env::var("IDENTISCAN_E2E_HEADED").map(|v| v == "1").unwrap_or(false);
+    if !headed {
+        i_slint_backend_testing::init_integration_test_with_system_time();
+    }
+    eprintln!("E2E dbg: backend inited (headed={headed})");
     let pre = slint::invoke_from_event_loop(|| {});
     eprintln!("E2E dbg: pre-flight invoke on test thread -> {pre:?}");
     let (ui, state) = build_app().expect("build app");
