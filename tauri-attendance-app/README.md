@@ -23,8 +23,8 @@ The frontend bundle must exist first and must be built with the backend URL
 baked in (the Vite app reads `VITE_SERVER` at build time):
 
 ```sh
-(cd ../Attendance_frontend && VITE_SERVER=http://localhost:5003 npm run build)
-(cd ../my-electron-app && npm install --no-audit --no-fund)  # produces dist/
+(cd ../Attendance_frontend && npm install --no-audit --no-fund && VITE_SERVER=http://localhost:5003 npm run build)  # produces ../my-electron-app/dist/ via vite outDir
+(cd ../my-electron-app && npm install --no-audit --no-fund)  # Electron runtime the harness launches
 cargo build --release
 ./target/release/identiscan-tauri
 ```

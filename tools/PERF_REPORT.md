@@ -193,8 +193,10 @@ native state machine and element tree land at 140 MB and 0.95 % idle CPU.
 - **Chromium 157 vs bundled 156**: renderer proxy only, and only for the
   headless test. Windowed tests use the real Electron binary.
 - **Cold page cache** via `drop_caches` (needs root); first-run shader/pipeline
-  compile is included in cold numbers — the honest kiosk-reboot case. The
-  2026-12-05 Tauri/Slint run had no root, so those startup rows are warm-only.
+  compile is included in cold numbers — the honest kiosk-reboot case.
+  Tauri/Slint cold was measured 2026-12-05 with root (fresh `XDG_DATA_HOME`
+  per Tauri run); `~/.cache` (fontconfig, Mesa shaders, WebKit disk cache)
+  stayed warm, so true first boot reads slower.
 - **Binary sizes are not equivalent**: Tauri/Slint link the distro WebKitGTK/
   GTK stack; Electron bundles Chromium. Compare runtime memory/CPU, not just
   the executable.
@@ -331,7 +333,7 @@ Xvfb :99 -screen 0 1280x800x24 &
 (cd tauri-attendance-app && cargo build --release)         # requires tauri "custom-protocol"
 (cd slint-attendance-app && cargo build --release && cargo test --release)
 (cd backend && npm install --no-audit --no-fund)           # API deps (mongoose etc.)
-gst-inspect-1.0 v4l2src >/dev/null                         # Tauri camera needs this plugin
+gst-inspect-1.0 v4l2src || echo "MISSING (Tauri camera needs this plugin; see capability table)"
 
 # instrumented Electron copy (needs my-electron-app/node_modules installed):
 # measure-windowed.py electron and e2e-electron-cdp.py run here (cwd=EAPP_DIR),

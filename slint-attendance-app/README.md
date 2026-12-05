@@ -31,7 +31,7 @@ IDENTISCAN_SERVER=http://localhost:5003 cargo run --release
 
 Display notes (bare Xvfb has no window manager):
 
-- `unset WAYLAND_DISPLAY; export WINIT_UNIX_BACKEND=x11 DISPLAY=:98`
+- `unset WAYLAND_DISPLAY; export WINIT_UNIX_BACKEND=x11 DISPLAY=:99`
 - Window title is `Identiscan`, 500×760. If physical keys do nothing,
   click once into the window first (the 500 ms focus-timer covers a
   fresh boot; see `src/main.rs`).
