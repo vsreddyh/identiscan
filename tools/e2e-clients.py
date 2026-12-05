@@ -61,6 +61,15 @@ def ocr(path):
     return r.stdout
 
 def find_blue_button(path):
+    """Lowest button-shaped solid-blue component in the bottom two-thirds.
+
+    The live photo can contain blue objects, so the raw bbox of all blue
+    pixels is not the button: it once spanned 175x330 (room content), the
+    click landed mid-photo, and the countdown expired into Timeout twice.
+    Buttons are solid, wide, short, and sit below the photo, so split blue
+    rows into runs and keep runs 18-90 px tall, >=45 px wide, aspect >= 1.2;
+    the lowest run wins. Returns full-frame (xmin, xmax, ymin, ymax).
+    """
     from PIL import Image
     import numpy as np
     im = Image.open(path).convert("RGB")
@@ -69,10 +78,27 @@ def find_blue_button(path):
     region = a[h // 3:, :, :]
     r, g, b = region[:, :, 0].astype(int), region[:, :, 1].astype(int), region[:, :, 2].astype(int)
     mask = (b > 140) & (b - r > 40) & (b - g > 10)
-    ys, xs = (mask).nonzero()
-    if len(xs) < 500:
+    rows = mask.sum(axis=1)
+    runs, s = [], None
+    for yy, v in enumerate(rows):
+        if v >= 45 and s is None:
+            s = yy
+        elif v < 45 and s is not None:
+            runs.append((s, yy)); s = None
+    if s is not None:
+        runs.append((s, len(rows)))
+    cand = []
+    for yy0, yy1 in runs:
+        xs = np.where(mask[yy0:yy1].any(axis=0))[0]
+        if not len(xs):
+            continue
+        w = int(xs.max() - xs.min() + 1); hh = yy1 - yy0
+        if 18 <= hh <= 90 and w >= 45 and w / max(hh, 1) >= 1.2:
+            cand.append((yy1, int(xs.min()), w, hh))
+    if not cand:
         return None
-    return (int(xs.min()), int(xs.max()), int(ys.min() + h // 3), int(ys.max() + h // 3))
+    yy1, x0, w, hh = max(cand)  # lowest run bottom wins; tuples order by yy1
+    return (x0, x0 + w, yy1 - hh + h // 3, yy1 + h // 3)
 
 def get_geom(wid):
     r = sh(["xdotool", "getwindowgeometry", wid]).stdout
