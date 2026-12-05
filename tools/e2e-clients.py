@@ -94,6 +94,7 @@ def wait_change_from(ref_hash, timeout=20, interval=0.3):
     """Fast first-change wait (countdown ticking defeats stability waits)."""
     t0 = time.time()
     while time.time() - t0 < timeout:
+        res_samples.append(sample_tree(p.pid)[:2])
         shot(str(POLL))
         crop_window(str(POLL), APP)
         if snap_hash(str(POLL)) != ref_hash:
@@ -115,6 +116,34 @@ def wait_stable_cropped(timeout=45):
             return first, round(time.time() - t0, 2)
         time.sleep(0.5)
     return first, None
+
+def sample_tree(root):
+    """Whole-PID-tree RSS (KB) + CPU (% of one core, may exceed 100 across
+    procs). Same sampler as tools/e2e-tauri.py so E2E working-phase resources
+    are comparable across clients."""
+    try:
+        ps = subprocess.run(["ps", "-e", "-o", "pid=,ppid=,rss=,pcpu="],
+                            capture_output=True, text=True, check=True).stdout
+    except Exception:
+        return 0, 0.0, 0
+    kids, rows = {root}, {}
+    for line in ps.splitlines():
+        try:
+            pr, pp, rss, cpu = line.split(); pr, pp = int(pr), int(pp)
+            rows[pr] = (pp, int(rss), float(cpu))
+        except ValueError:
+            pass
+    changed = True
+    while changed:
+        changed = False
+        for pr, (pp, _, _) in list(rows.items()):
+            if pp in kids and pr not in kids:
+                kids.add(pr); changed = True
+    sel = [(pr, rows[pr][1], rows[pr][2]) for pr in kids if pr in rows]
+    return sum(r for _, r, _ in sel), sum(c for _, _, c in sel), len(sel)
+
+# (rss_kb, cpu_pct) per poll iteration, Enter -> verdict.
+res_samples = []
 
 def existing_ids(name_pat):
     r = sh(["xdotool", "search", "--name", name_pat])
@@ -153,6 +182,12 @@ p = launch()
 def finish(status):
     """Write the E2E JSON, stop the app, exit 0 on full runs, 2 on skips."""
     import json
+    if res_samples:
+        out["working_rss_mean_kb"] = round(sum(r for r, _ in res_samples) / len(res_samples))
+        out["working_rss_max_kb"] = max(r for r, _ in res_samples)
+        out["working_cpu_mean_pct"] = round(sum(c for _, c in res_samples) / len(res_samples), 2)
+        out["working_cpu_max_pct"] = max(c for _, c in res_samples)
+        out["working_samples"] = len(res_samples)
     out["status"] = status
     json.dump(out, open(f"{TAG}-e2e.json", "w"), indent=2)
     print("E2E:", json.dumps(out, indent=2))

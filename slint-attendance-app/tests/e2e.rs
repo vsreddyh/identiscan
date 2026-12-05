@@ -18,8 +18,27 @@
 use identiscan_slint::{App, Shared, Step, build_app};
 use slint::ComponentHandle;
 use slint::platform::WindowEvent;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
+
+/// Whole-process RSS (KB). Single process here: the test binary IS the app
+/// (in-process backend), so /proc/self covers the same ground as the Python
+/// harnesses' `ps`-tree sampler.
+fn proc_rss_kb() -> Option<u64> {
+    let statm = std::fs::read_to_string("/proc/self/statm").ok()?;
+    let resident: u64 = statm.split_whitespace().nth(1)?.parse().ok()?;
+    Some(resident * 4) // 4 KB pages on x86_64
+}
+
+/// Whole-process CPU time in clock ticks (100/s on Linux).
+fn proc_ticks() -> Option<u64> {
+    let stat = std::fs::read_to_string("/proc/self/stat").ok()?;
+    let end = stat.rfind(')')?;
+    let f: Vec<&str> = stat[end + 2..].split_whitespace().collect();
+    let (utime, stime): (u64, u64) = (f.get(11)?.parse().ok()?, f.get(12)?.parse().ok()?);
+    Some(utime + stime)
+}
 
 /// Run `f` on the Slint event-loop thread and block until it has run.
 /// Returns None if the loop is gone or the round-trip times out.
@@ -82,6 +101,32 @@ fn full_flow_against_real_backend() {
         let r = slint::quit_event_loop();
         eprintln!("E2E dbg: watchdog quit -> {r:?}");
     });
+
+    // Resource sampler: RSS + CPU every 100 ms into a shared log. Same
+    // Verify -> verdict window as the Python harnesses' ps-tree sampler.
+    let res_log: Arc<std::sync::Mutex<Vec<(Duration, u64, f64)>>> =
+        Arc::new(std::sync::Mutex::new(Vec::new()));
+    let res_stop = Arc::new(AtomicBool::new(false));
+    let res_t0 = Instant::now();
+    {
+        let log = res_log.clone();
+        let stop = res_stop.clone();
+        std::thread::spawn(move || {
+            let mut prev = (Instant::now(), proc_ticks().unwrap_or(0));
+            while !stop.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(100));
+                let now = Instant::now();
+                let ticks = proc_ticks().unwrap_or(prev.1);
+                let cpu = (ticks.saturating_sub(prev.1)) as f64
+                    / (now.duration_since(prev.0).as_secs_f64() * 100.0)
+                    * 100.0;
+                prev = (now, ticks);
+                if let Some(rss) = proc_rss_kb() {
+                    log.lock().unwrap().push((now.duration_since(res_t0), rss, cpu));
+                }
+            }
+        });
+    }
 
     let driver = std::thread::spawn(move || -> Result<String, String> {
         let quit = || {
@@ -196,7 +241,41 @@ fn full_flow_against_real_backend() {
             return fail(format!("no result toast: {:?}", snapshot(&driver_state)));
         }
         let submit_to_result_s = t_submit.elapsed().as_secs_f64();
+        res_stop.store(true, Ordering::Relaxed);
         let (roll, step, busy, error, jpeg) = snapshot(&driver_state);
+        // Working-phase resources: sampler entries between the Verify click
+        // and the verdict — the same window as the Python harnesses.
+        {
+            let log = res_log.lock().unwrap();
+            let from = t_verify.duration_since(res_t0);
+            let to = Instant::now().duration_since(res_t0);
+            let win: Vec<(u64, f64)> = log
+                .iter()
+                .filter(|(t, _, _)| *t >= from && *t <= to)
+                .map(|(_, rss, cpu)| (*rss, *cpu))
+                .collect();
+            if !win.is_empty() {
+                let rss_mean =
+                    (win.iter().map(|(r, _)| *r as f64).sum::<f64>() / win.len() as f64).round()
+                        as u64;
+                let rss_max = win.iter().map(|(r, _)| *r).max().unwrap_or(0);
+                let cpu_mean =
+                    (win.iter().map(|(_, c)| *c).sum::<f64>() / win.len() as f64 * 100.0).round()
+                        / 100.0;
+                let cpu_max =
+                    (win.iter().map(|(_, c)| *c).fold(0.0_f64, f64::max) * 100.0).round() / 100.0;
+                eprintln!(
+                    "E2E RESOURCES {}",
+                    serde_json::json!({
+                        "working_rss_mean_kb": rss_mean,
+                        "working_rss_max_kb": rss_max,
+                        "working_cpu_mean_pct": cpu_mean,
+                        "working_cpu_max_pct": cpu_max,
+                        "working_samples": win.len(),
+                    })
+                );
+            }
+        }
         eprintln!("E2E: result in {submit_to_result_s:.3}s roll={roll} step={step} busy={busy:?} error={error:?} jpeg={jpeg:?}");
         // A real dlib round trip is a valid E2E result whichever way it
         // lands: no face, a mismatch, success, or already-checked-in.
