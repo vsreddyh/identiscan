@@ -149,10 +149,11 @@
  },
  "idle_30s_10hz": {
   "electron": {
-   "cpu_mean_pct": 5.33,
-   "nproc": 6,
-   "rss_max_kb": 609840,
-   "rss_mean_kb": 606803
+   "cpu_mean_pct": 3.51,
+   "nproc": 5,
+   "rss_max_kb": 551760,
+   "rss_mean_kb": 551088,
+   "note": "in-process-gpu flag (was 6 procs, 606803/609840 KB, 5.33%)"
   },
   "rune": {
    "cpu_mean_pct": 1.66,
@@ -175,9 +176,10 @@
  },
  "interaction_typing_enter_10s": {
   "electron": {
-   "cpu_mean_pct": 1.63,
-   "rss_max_kb": 618048,
-   "rss_mean_kb": 616665
+   "cpu_mean_pct": 1.28,
+   "rss_max_kb": 562236,
+   "rss_mean_kb": 560866,
+   "note": "in-process-gpu flag (was 616665/618048 KB, 1.63%)"
   },
   "rune": {
    "cpu_mean_pct": 0.8,

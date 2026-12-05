@@ -73,8 +73,8 @@ Rune's cold runs are strikingly consistent (no JIT warmup curve to climb).
 
 | | Electron (6 procs) | Rune (1 proc) | Tauri (3 procs) | Slint (1 proc) |
 |---|---|---|---|---|
-| RSS mean / max | 607 / 610 MB | 152 / 153 MB, flat | 426 / 430 MB | **140 / 140 MB**, flat |
-| CPU mean | 5.3 % (SwiftShader compositing under Xvfb) | 1.7 % | 10.1 % (WebKitGTK compositor) | **0.95 %** |
+| RSS mean / max | 551 / 552 MB (in-process GPU; was 607 / 610 MB) | 152 / 153 MB, flat | 426 / 430 MB | **140 / 140 MB**, flat |
+| CPU mean | 3.5 % (SwiftShader compositing under Xvfb) | 1.7 % | 10.1 % (WebKitGTK compositor) | **0.95 %** |
 
 Tauri runs 3 processes (WebKit web process + network process + UI) versus
 Electron's 6, but its idle CPU is the highest of the four: WebKitGTK's
@@ -85,8 +85,8 @@ windowed client by both memory and CPU.
 
 | | Electron | Rune | Tauri | Slint |
 |---|---|---|---|---|
-| RSS mean / max | 617 / 618 MB | 161 / 161 MB | 432 / 433 MB | **144 / 144 MB** |
-| CPU mean | 1.6 % | **0.8 %** | 3.8 % | 1.6 % |
+| RSS mean / max | 561 / 562 MB (in-process GPU; was 617 / 618 MB) | 161 / 161 MB | 432 / 433 MB | **144 / 144 MB** |
+| CPU mean | 1.3 % | **0.8 %** | 3.8 % | 1.6 % |
 
 Interaction is type `CS101` + Enter, which fails checkRoll and shows the
 error toast in every client. This keeps the measurement backend-independent
@@ -427,3 +427,24 @@ protocol-compatible stub answered `compare` instantly — submit→verdict
 times from that run (0.05–0.52 s) measure client+network only and are NOT
 §1 replacements. Smoke spawn→mapped (bare launch, no backend):
 Rune 92, Slint 202, Tauri 194 ms.
+
+### Round 2 — Electron in-process GPU (adopted), Tauri compositing flag (rejected)
+
+Electron: `app.commandLine.appendSwitch("in-process-gpu")` in both the
+shipping `my-electron-app/main.js` and the instrumented `tools/eapp-perf-main.js`.
+Windowed re-measure (same harness): idle 551/552 MB (was 607/610),
+CPU 3.5% (was 5.3%), 5 processes (was 6); interaction 561/562 MB
+(was 617/618), CPU 1.3% (was 1.6%). Full E2E green with a real verdict
+path (stub face service: verdict content "No face found" is stub-shaped,
+flow intact). Trade-off: a GPU-process crash now takes down the app
+instead of falling back — acceptable under Xvfb/SwiftShader where no
+real GPU work exists.
+
+Tauri `WEBKIT_DISABLE_COMPOSITING_MODE=1` tested and REJECTED: 30 s idle
+gave RSS 429,573 KB vs 436,380 (−1.5%) but CPU 12.35% vs 10.09% (startup-
+weighted decay 41.6→4.3; steady state ≈6–7%). No code change: marginal
+RSS for no CPU win plus rendering-path risk.
+
+Also validated in this round: the fetch shim end-to-end (checkRoll →
+camera → capture → preview → submit → toast all green on the LTO
+Electron build; capture 0.53 s matches §1).
