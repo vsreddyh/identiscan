@@ -168,6 +168,55 @@ def button_text(png, a):
     except Exception:
         return ""
 
+# Bottom button-row strip of the app window, upscaled for OCR. The preview
+# step's Submit button has NO solid fill (App.css defines .capture-button
+# but no .submit-button rule, so it renders as a default grey button), which
+# is why the blue-blob detector cannot see it. A cropped strip + tesseract
+# TSV word boxes locate it precisely instead.
+STRIP_GEO = {}
+
+def submit_word(png):
+    """Find the Submit button via bottom-strip crop + tesseract TSV.
+
+    Returns (word, x, y) in screenshot coords, or ("", None, None)."""
+    global STRIP_GEO
+    try:
+        ox, oy, gw, gh = STRIP_GEO["ox"], STRIP_GEO["oy"], STRIP_GEO["gw"], STRIP_GEO["gh"]
+        strip = png + ".strip.png"
+        r = subprocess.run(
+            [VENV_PY, "-c",
+             "import sys; from PIL import Image\n"
+             "im = Image.open(sys.argv[1])\n"
+             "x0, y0, x1, y1 = (int(v) for v in sys.argv[2:6])\n"
+             "c = im.crop((x0, y0, x1, y1))\n"
+             "c.resize((c.width*2, c.height*2)).save(sys.argv[6])",
+             png, str(ox), str(oy + int(gh * 0.62)), str(ox + gw), str(oy + gh),
+             strip],
+            capture_output=True, text=True, timeout=20, env=ENV)
+        import os as _os
+        if not _os.path.exists(strip):
+            return "", None, None
+        r = subprocess.run(["tesseract", strip, "stdout", "--psm", "6", "tsv"],
+                           capture_output=True, text=True, timeout=30)
+        x0 = ox
+        y0 = oy + int(gh * 0.62)
+        for line in r.stdout.splitlines()[1:]:
+            parts = line.split("\t")
+            if len(parts) < 12 or parts[0] != "5":
+                continue
+            try:
+                left, top, w, h = (int(parts[6]), int(parts[7]),
+                                   int(parts[8]), int(parts[9]))
+                word = parts[11].strip().lower()
+            except ValueError:
+                continue
+            if word.startswith("submit") and w > 10:
+                return ("submit", x0 + (left + w / 2.0) / 2.0,
+                        y0 + (top + h / 2.0) / 2.0)
+        return "", None, None
+    except Exception:
+        return "", None, None
+
 def ocr_text(png, scale=2):
     if scale != 1:
         r = subprocess.run([VENV_PY, "-c",
@@ -243,6 +292,9 @@ for line in geo.splitlines():
     if "Position" in line: m["pos"] = line.split(":")[1].split("(")[0].strip()
     if "Geometry" in line: m["geo"] = line.split(":")[1].strip()
 ox, oy = [int(v) for v in m["pos"].split(",")]
+gw, gh = (m.get("geo") or "800x600").lower().split("x")
+gw, gh = int(gw), int(gh)
+STRIP_GEO.update(ox=ox, oy=oy, gw=gw, gh=gh)
 res["stages"]["geometry"] = geo.strip().replace("\n", " ")
 time.sleep(4)  # let first paint + webkit settle
 f0 = str(OUTDIR / "e2e-tauri-0-enter-roll.png")
@@ -286,6 +338,7 @@ t_camera_step = t_camera = t_capture = t_preview = t_submit = t_result = None
 state = "camera"
 capture_retries = 0
 last_button = ""
+last_strip = 0.0
 i = 0
 t_end = t_enter + 45
 while time.time() < t_end:
@@ -342,24 +395,23 @@ while time.time() < t_end:
             i += 1
             continue
     elif state == "preview":
-        label = button_text(fp, a) if blue_ok else ""
-        # Fallback for a missed crop OCR: the preview step's full frame
-        # contains the Submit button label. Only pay for full OCR when the
-        # per-button read has been empty for a while.
-        if (not label and t_capture is not None
-                and time.time() - t_capture > 2.5 and blue_ok):
-            if "submit" in ocr_text(fp).lower():
-                label = "submit"
-        if label != last_button:
-            events.append({"ev": "button label change", "text": label,
-                           "t_s": round(t, 2)})
-            last_button = label
-            print("button now:", label, flush=True)
-        if "submit" in label:
+        # The preview Submit button has no solid fill (unstyled default
+        # grey), so the blue-blob detector cannot see it. Locate the word
+        # via bottom-strip crop + tesseract TSV (throttled: ~1 strip OCR
+        # per second; each costs ~1 burst frame).
+        word, sx, sy = ("", None, None)
+        if time.time() - last_strip > 1.0:
+            word, sx, sy = submit_word(fp)
+            last_strip = time.time()
+            if word and word != last_button:
+                events.append({"ev": "button word seen", "text": word,
+                               "t_s": round(t, 2)})
+                print("button now:", word, flush=True)
+        if word == "submit" and sx is not None:
             t_preview = time.time()
             events.append({"ev": "preview ready (Submit) + RESULT_WAIT",
                            "t_s": round(t_preview - t_enter, 2)})
-            click(a["cx"], a["cy"])
+            click(sx, sy)
             t_submit = time.time()
             events.append({"ev": "clicked Submit",
                            "t_s": round(t_submit - t_enter, 2)})
@@ -367,16 +419,19 @@ while time.time() < t_end:
             state = "verdict"
             i += 1
             continue
-        # If the 0x0 capture race swallowed the first click, the camera step
-        # stays up with its countdown; retry once or twice.
-        if ("capture" in label and t_capture is not None
+        # If the 0x0 capture race swallowed the first click, the camera
+        # step stays up with its countdown and solid blue Capture button;
+        # retry once or twice.
+        if (blue_ok and t_capture is not None
                 and time.time() - t_capture > 3.0 and capture_retries < 2):
-            events.append({"ev": "capture retry", "text": label,
-                           "t_s": round(t, 2)})
-            click(a["cx"], a["cy"])
-            t_capture = time.time()
-            capture_retries += 1
-            print("capture retry", flush=True)
+            retry_label = button_text(fp, a)
+            if "capture" in retry_label:
+                events.append({"ev": "capture retry", "text": retry_label,
+                               "t_s": round(t, 2)})
+                click(a["cx"], a["cy"])
+                t_capture = time.time()
+                capture_retries += 1
+                print("capture retry", flush=True)
 
     rss, cpu, n = sample_tree(p.pid)
     rss_cpu.append((round(t, 2), rss, cpu, n))
@@ -415,8 +470,6 @@ res["stages"]["final_text"] = final_txt.replace("\n", " | ")[:300]
 # as independent evidence.
 toast_txt = ""
 try:
-    gw, gh = (m.get("geo") or "800x600").lower().split("x")
-    gw, gh = int(gw), int(gh)
     toast_png = str(OUTDIR / "e2e-tauri-toast.png")
     sh([VENV_PY, "-c",
         "import sys; from PIL import Image\n"
