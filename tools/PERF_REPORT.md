@@ -73,8 +73,8 @@ Rune's cold runs are strikingly consistent (no JIT warmup curve to climb).
 
 | | Electron (6 procs) | Rune (1 proc) | Tauri (3 procs) | Slint (1 proc) |
 |---|---|---|---|---|
-| RSS mean / max | 551 / 552 MB (in-process GPU; was 607 / 610 MB) | 152 / 153 MB, flat | 426 / 430 MB | **140 / 140 MB**, flat |
-| CPU mean | 3.5 % (SwiftShader compositing under Xvfb) | 1.7 % | 10.1 % (WebKitGTK compositor) | **0.95 %** |
+| RSS mean / max | 551 / 552 MB (in-process GPU; was 607 / 610 MB) | 152 / 153 MB, flat | 426 / 430 MB | **26 / 26 MB**, flat (software renderer; was 140 / 140 MB GL) |
+| CPU mean | 3.5 % (SwiftShader compositing under Xvfb) | 1.7 % | 10.1 % (WebKitGTK compositor) | **0.33 %** |
 
 Tauri runs 3 processes (WebKit web process + network process + UI) versus
 Electron's 6, but its idle CPU is the highest of the four: WebKitGTK's
@@ -85,8 +85,8 @@ windowed client by both memory and CPU.
 
 | | Electron | Rune | Tauri | Slint |
 |---|---|---|---|---|
-| RSS mean / max | 561 / 562 MB (in-process GPU; was 617 / 618 MB) | 161 / 161 MB | 432 / 433 MB | **144 / 144 MB** |
-| CPU mean | 1.3 % | **0.8 %** | 3.8 % | 1.6 % |
+| RSS mean / max | 561 / 562 MB (in-process GPU; was 617 / 618 MB) | 161 / 161 MB | 432 / 433 MB | **29 / 29 MB** (software renderer) |
+| CPU mean | 1.3 % | 0.8 % | 3.8 % | **0.2 %** |
 
 Interaction is type `CS101` + Enter, which fails checkRoll and shows the
 error toast in every client. This keeps the measurement backend-independent
@@ -122,7 +122,7 @@ comparable render path.
 | Enter → camera step (checkRoll round trip) | **0.01–0.3 s** (CDP click, backend warm) | 0.08–0.18 s | 0.05 s | 0.41 s (live/countdown at 0.78 s) |
 | Capture click → preview | **0.5 s** (canvas drawImage + toBlob, 1080p) | 1.1–1.8 s (V4L2 open + 350 ms settle + 1080p grab + JPEG + UI) | 1.00–1.42 s (same V4L2 + 350 ms settle + 1080p grab + JPEG + UI; 1.42 headed) | **0.50 s** (canvas drawImage + toBlob, 1080p) |
 | Submit → result toast | 1.5–3.5 s, “No face found” (3 runs) | 2.2–4.1 s, “No face found in the first image.” | **1.35–1.46 s**, “Faces do not match.” / “No face found …” | 2.48 s, “No face found in the first image.” |
-| During working flow, Verify→verdict (whole-tree RSS mean/max, CPU mean/max) | 748 / 805 MB, 25.7 / 109.8% (n=10, 6 procs) | 171 / 174 MB, 35.1 / **48.8%** (n=9; corroborated n=29) | **116 / 130 MB**, **15.8%** / 99.9% (n=29, headed winit window) | 488 / 498 MB, 64.8 / 77.5% (n=9, 3 procs) |
+| During working flow, Verify→verdict (whole-tree RSS mean/max, CPU mean/max) | 748 / 805 MB, 25.7 / 109.8% (n=10, 6 procs) | 171 / 174 MB, 35.1 / **48.8%** (n=9; corroborated n=29) | **49 / 61 MB**, **9.2%** / 49.9% (n=12, software renderer; stub verdict) | 488 / 498 MB, 64.8 / 77.5% (n=9, 3 procs) |
 | Preview pixels | 1920×1080 live frame | `1920x1080 · 57 KB` | `1920x1080 · 98 KB` | 1920×1080 live frame (v4l2src negotiates 1920×1080@30 MJPEG) |
 | Camera path | Chromium getUserMedia | nokhwa / V4L2 | nokhwa / V4L2 | WebKitGTK / GStreamer (**v4l2src**, user plugin dir) |
 
@@ -183,7 +183,7 @@ finder used for Verify/Capture.
 Tauri sits on the opposite end from Rune/Slint: it keeps the full React + DOM
 + browser-engine cost but swaps Chromium for the system WebKitGTK. That shows
 up as Electron-like memory (426 MB) with a 3-process tree, while Slint's
-native state machine and element tree land at 140 MB and 0.95 % idle CPU.
+native state machine and element tree land at 26 MB and 0.33 % idle CPU (software renderer).
 
 ## 3. Environment caveats (read before quoting numbers)
 
@@ -479,3 +479,16 @@ deployment size (Rune −30%, Slint −33%, Tauri binary −45%, Electron
 idle/working RSS −9% via fewer processes) and the fetch-shim bundle
 (−20%). Runtime rows barely budged — honestly reported above.
 Row wins after: Slint 7, Rune 3, Tauri 1½, Electron 1½ (unchanged).
+
+### Round 4 — Slint software renderer default (adopted)
+
+`SLINT_BACKEND=winit-software` (env) tested first: idle 140→26 MB,
+working 116→43 MB, CPU nearly halved, E2E green with identical timings.
+Adopted as the in-code default in `build_app()` (respects an explicit
+`SLINT_BACKEND`, so real-GPU machines can opt back into GL):
+official idle 26,556 KB / 0.33%, interaction 29,290 KB / 0.20%,
+headed E2E working 49,350/61,456 KB, CPU 9.15/49.93% (stub verdict run).
+No GL/llvmpipe/LLVM mappings in the process anymore (was: EGL +
+libLLVM + libgallium via FemtoVG-GL). Binary unchanged (~22.5 MB):
+the GL backends stay linked (feature surgery would need a Slint fork)
+but are never loaded — deployment footprint unchanged, RSS transformed.

@@ -101,19 +101,19 @@
   },
   "slint": {
    "method": "HEADED winit window under Xvfb :99 (IDENTISCAN_E2E_HEADED=1) + real backend on :5003 + real /dev/video0; same threaded driver flow",
-   "enter_to_camera_s": 0.05,
+   "enter_to_camera_s": "0.05-0.10 (in-process key dispatch)",
    "capture_click_to_preview_s": "1.00-1.42 (1.002/1.053 headless, 1.419 headed)",
    "submit_click_to_result_s": "1.35-1.46 (1.453/1.353 headless, 1.452 headed)",
    "preview_label": "1920x1080, 98 KB JPEG",
    "jpeg_bytes": 100335,
    "result": "No face found in the first image. (empty room, headed; earlier headless run: Faces do not match.)",
    "command": "DISPLAY=:99 IDENTISCAN_E2E=1 IDENTISCAN_E2E_HEADED=1 IDENTISCAN_SERVER=http://localhost:5003 cargo test --release --test e2e -- --nocapture",
-   "working_rss_mean_kb": 116181,
-   "working_rss_max_kb": 129724,
-   "working_cpu_mean_pct": 15.84,
-   "working_cpu_max_pct": 99.87,
-   "working_samples": 29,
-   "working_note": "HEADED winit window: Verify invoke -> verdict at 10 Hz sampler thread (test binary embeds the app)"
+   "working_rss_mean_kb": 49350,
+   "working_rss_max_kb": 61456,
+   "working_cpu_mean_pct": 9.15,
+   "working_cpu_max_pct": 49.93,
+   "working_samples": 12,
+   "working_note": "software-renderer default via in-code SLINT_BACKEND (no env override); stub verdict run, same method"
   },
   "tauri": {
    "method": "Xvfb :99 + xdotool (WebKitGTK window, permission allowed), real backend on :5003, real /dev/video0 1920x1080 MJPEG, real dlib Flask :5004",
@@ -168,10 +168,11 @@
    "rss_mean_kb": 436380
   },
   "slint": {
-   "cpu_mean_pct": 0.95,
+   "cpu_mean_pct": 0.33,
    "nproc": 1,
-   "rss_max_kb": 143232,
-   "rss_mean_kb": 143232
+   "rss_max_kb": 26556,
+   "rss_mean_kb": 26556,
+   "note": "software renderer default (SLINT_BACKEND unset -> winit-software); was 143232/143232 KB, 0.95% with FemtoVG-GL"
   }
  },
  "interaction_typing_enter_10s": {
@@ -194,11 +195,11 @@
    "note": "typed CS101 + Enter -> backend-independent error toast; whole PID tree sampled at 10 Hz"
   },
   "slint": {
-   "cpu_mean_pct": 1.6,
+   "cpu_mean_pct": 0.2,
    "nproc": 1,
-   "rss_max_kb": 147528,
-   "rss_mean_kb": 147500,
-   "note": "typed CS101 + Enter under Xvfb (xdotool worked in this run); error toast shown"
+   "rss_max_kb": 29292,
+   "rss_mean_kb": 29290,
+   "note": "software renderer default (was 147500/147528 KB, 1.6%)"
   }
  },
  "server_side_curl": {
