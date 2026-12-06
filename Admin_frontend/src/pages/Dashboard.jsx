@@ -165,7 +165,11 @@ const Dashboard = () => {
     }
     axios
       .post(`${import.meta.env.VITE_SERVER}/admin/activateToday`, body)
-      .then(() => alert("Added today"))
+      .then(() => {
+        alert("Added today");
+        fetchStudents();
+        fetchStats();
+      })
       .catch((error) =>
         console.error("Error activating day for class 1:", error),
       );

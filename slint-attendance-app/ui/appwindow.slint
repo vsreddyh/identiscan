@@ -3,7 +3,8 @@
 // Responsive: every size derives from the window size, so small kiosk
 // screens and large displays both render proportionally with no clipping.
 // Physical keys: Backspace/Escape = delete char on enter-roll, Escape =
-// Cancel on camera/preview, Enter = Verify/Capture/Submit per step.
+// Cancel home from camera / Retake from preview,
+// Enter = Verify/Capture/Submit per step.
 // The on-screen keypad can be hidden for machines with a real keyboard.
 import { VerticalBox, HorizontalBox } from "std-widgets.slint";
 
@@ -153,6 +154,7 @@ export component AppWindow inherits Window {
     callback capture();
     callback submit();
     callback cancel();
+    callback retake();
 
     public function refocus() {
         fs.focus();
@@ -164,9 +166,10 @@ export component AppWindow inherits Window {
         key-pressed(event) => {
             if (event.text == Key.Escape) {
                 // Backspace key or Escape deletes a char on enter-roll;
-                // Escape cancels out of camera / preview.
+                // Escape cancels home from camera and retakes from preview.
                 if (step == "enter-roll") { root.delete-pressed(); accept }
-                else if (step == "camera" || step == "preview") { root.cancel(); accept }
+                else if (step == "camera") { root.cancel(); accept }
+                else if (step == "preview") { root.retake(); accept }
                 else { reject }
             } else if (event.text == "\n") {
                 // Enter triggers the primary action of the current step.
@@ -493,7 +496,7 @@ export component AppWindow inherits Window {
                         label: "Retake  (Esc)";
                         box-h: btn-h;
                         font-px: fs-small;
-                        tapped => { root.cancel(); }
+                        tapped => { root.retake(); }
                     }
                 }
 

@@ -1,8 +1,10 @@
 //! Offscreen screenshots of the Slint kiosk UI for design review.
 //!
 //! Uses MinimalSoftwareWindow + SoftwareRenderer: no display server needed.
-//! Run: `cargo run --offline --example shots` (--offline needs the locked
-//! deps already fetched; drop it on a networked machine).
+//! Run from the crate dir:
+//! `(cd slint-attendance-app && cargo run --offline --example shots)`
+//! (--offline needs the locked deps already fetched; drop it on a
+//! networked machine).
 //! Output (5 PNGs): /tmp/opencode/slint-enter-roll.png,
 //! slint-enter-roll-nokeypad.png, slint-camera.png, slint-preview.png,
 //! slint-success.png. SHOT_W/SHOT_H resize, SHOT_TAG adds an infix

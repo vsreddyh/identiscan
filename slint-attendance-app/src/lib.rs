@@ -212,6 +212,31 @@ fn sync_ui(s: &App) {
     }
 }
 
+/// Preview → camera with the verified roll kept (true "Retake"): mirrors the
+/// checkRoll-success transition. The rejected frame is dropped; countdown
+/// and live loop restart. (Going home instead is Cancel.)
+fn retake_to_camera(state: &Shared) {
+    {
+        let mut s = state.lock().unwrap();
+        if s.step != Step::Preview {
+            return;
+        }
+        s.countdown_seq += 1;
+        s.step = Step::Camera;
+        s.jpeg = None;
+        s.preview_pixels = None;
+        s.preview_label.clear();
+        s.busy.clear();
+        s.error.clear();
+        if let Some(ui) = s.ui.upgrade() {
+            ui.set_preview_image(Image::default());
+        }
+        sync_ui(&s);
+    }
+    start_countdown(state, 10);
+    start_live_preview(state);
+}
+
 fn goto_enter_roll(s: &mut App) {
     // Leaving home cancels everything in flight (capture generation bump, so
     // a late grab thread drops its frame instead of resurrecting Preview).
@@ -733,6 +758,10 @@ pub fn build_app() -> Result<(AppWindow, Shared), slint::PlatformError> {
             sync_ui(&s);
         });
     }
+    {
+        let st = state.clone();
+        ui.on_retake(move || retake_to_camera(&st));
+    }
 
     Ok((ui, state))
 }
@@ -893,6 +922,36 @@ mod tests {
             assert_eq!(state.lock().unwrap().roll, "Q2");
             ui.invoke_delete_pressed();
             assert_eq!(state.lock().unwrap().roll, "Q");
+        }
+
+        #[test]
+        fn retake_returns_to_camera_with_roll() {
+            // Preview Retake must restart the camera flow, not go home:
+            // roll and step say Camera, rejected jpeg is dropped.
+            let (ui, state) = setup();
+            {
+                let mut s = state.lock().unwrap();
+                s.step = Step::Preview;
+                s.roll = "24CS001".into();
+                s.jpeg = Some(vec![1, 2, 3]);
+                sync_ui(&s);
+            }
+            ui.invoke_retake();
+            {
+                let s = state.lock().unwrap();
+                assert_eq!(s.step, Step::Camera);
+                assert_eq!(s.roll, "24CS001");
+                assert!(s.jpeg.is_none());
+            }
+            // Defuse the countdown/live threads the retake started:
+            // headless has no event loop, so stop them explicitly.
+            {
+                let mut s = state.lock().unwrap();
+                s.countdown_seq += 1;
+                s.live_seq += 1;
+                s.countdown = None;
+                sync_ui(&s);
+            }
         }
 
     }

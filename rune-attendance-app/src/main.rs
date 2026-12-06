@@ -118,6 +118,21 @@ impl State {
     }
 }
 
+/// Preview → camera with the verified roll kept (true "Retake"): mirrors the
+/// checkRoll-success transition. The rejected frame is dropped; countdown
+/// and live loop restart. (Going home instead is Cancel.)
+fn retake_to_camera(s: &mut State) {
+    s.countdown_seq += 1;
+    s.step = Step::Camera;
+    s.jpeg = None;
+    s.preview = Pixels::new();
+    s.preview_label.clear();
+    s.busy.clear();
+    s.error.clear();
+    start_countdown(s, 10);
+    start_live_preview(s);
+}
+
 fn server_url() -> String {
     for key in ["IDENTISCAN_SERVER", "VITE_SERVER", "SERVER"] {
         if let Ok(v) = std::env::var(key) {
@@ -688,9 +703,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             root = root.child(
                 row().key("preview-actions").w_full().max_w(500.0).gap(12.0).center()
                     .child(action_button("Submit (Enter)", "submit", s.busy.is_empty(), tok::accent(0, dark), 2.0, dark, |s| submit_attendance(s)))
-                    .child(action_button("Retake (Esc)", "cancel", true, t.control_off, 1.0, dark, |s| {
-                        s.countdown_seq += 1;
-                        s.goto_enter_roll();
+                    .child(action_button("Retake (Esc)", "retake", true, t.control_off, 1.0, dark, |s| {
+                        retake_to_camera(s);
                     })),
             );
         }
@@ -710,8 +724,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
     }
 
     // Physical keyboard: letters/digits append on enter-roll, Backspace (or
-    // Escape) deletes there, Enter verifies; on camera/preview Enter triggers
-    // Capture/Submit and Escape cancels. NOTE: this needs a focused element
+    // Escape) deletes there, Enter verifies; on camera Enter captures and
+    // Escape cancels home, on preview Enter submits and Escape retakes.
+    // NOTE: this needs a focused element
     // to fire. The kiosk must ALSO work with nothing focused (fresh boot,
     // touchscreen users), so the identical logic lives in AppSpec::on_key
     // below (window-level fallback). Both return true when they act, so a
@@ -723,8 +738,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 
 /// Shared hardware-keyboard logic for `El::on_key` (focused) and
 /// `AppSpec::on_key` (nothing focused). Returns true when the key was consumed.
-/// Enter triggers the current step's primary action, Escape deletes a char on
-/// enter-roll and cancels out of camera/preview — mirroring the on-screen keys.
+/// Enter triggers the current step's primary action; Escape deletes a char on
+/// enter-roll, cancels home from camera, and retakes from preview.
 fn hardware_key(s: &mut State, key: &rune::KeyEvent) -> bool {
     match &key.key {
         Key::Escape => match s.step {
@@ -732,9 +747,13 @@ fn hardware_key(s: &mut State, key: &rune::KeyEvent) -> bool {
                 s.roll.pop();
                 true
             }
-            Step::Camera | Step::Preview => {
+            Step::Camera => {
                 s.countdown_seq += 1;
                 s.goto_enter_roll();
+                true
+            }
+            Step::Preview => {
+                retake_to_camera(s);
                 true
             }
             _ => false,
@@ -1045,8 +1064,8 @@ mod tests {
             &rune::KeyEvent { key: rune::Key::Escape, mods: Default::default() }
         ));
         assert_eq!(st.roll, "");
-        // Other steps ignore typing; Enter triggers the step's action and
-        // Escape cancels out of camera/preview.
+        // Other steps ignore typing; Enter triggers the step's action,
+        // Escape cancels home from camera and retakes from preview.
         st.step = Step::Camera;
         assert!(!hardware_key(&mut st, &key_text('x')));
         // Enter on camera without a handle is a safe no-op that is consumed.
@@ -1054,10 +1073,19 @@ mod tests {
             &mut st,
             &rune::KeyEvent { key: rune::Key::Enter, mods: Default::default() }
         ));
+        // Escape on camera cancels home; on preview it retakes (roll kept).
         assert!(hardware_key(
             &mut st,
             &rune::KeyEvent { key: rune::Key::Escape, mods: Default::default() }
         ));
         assert_eq!(st.step, Step::EnterRoll);
+        st.step = Step::Preview;
+        st.roll = "A1".into();
+        assert!(hardware_key(
+            &mut st,
+            &rune::KeyEvent { key: rune::Key::Escape, mods: Default::default() }
+        ));
+        assert_eq!(st.step, Step::Camera);
+        assert_eq!(st.roll, "A1");
     }
 }
