@@ -45,8 +45,10 @@ struct State {
     live_active: bool,
     live_error: Option<String>,
     /// Stop token for the live loop (checked without locking state).
+    /// Single generation counter: bumped on every (re)start and on every
+    /// stop, so a stale loop or a late frame can never resurrect the camera
+    /// flow after Cancel/outflow.
     live_ctl: std::sync::Arc<std::sync::atomic::AtomicU64>,
-    live_seq: u64,
     /// Capture requested; the live loop consumes it on its next frame.
     capture_pending: bool,
     /// Hide the on-screen keypad when a real keyboard is attached.
@@ -80,7 +82,6 @@ impl State {
             live_active: false,
             live_error: None,
             live_ctl: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
-            live_seq: 0,
             capture_pending: false,
             show_keypad: true,
             countdown: None,
@@ -111,7 +112,6 @@ impl State {
         self.live_active = false;
         self.live_error = None;
         self.live_ctl.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        self.live_seq += 1;
         self.capture_pending = false;
         self.countdown = None;
         self.busy.clear();
@@ -301,20 +301,22 @@ fn verify_roll(s: &mut State) {
 /// the latest full-resolution frame, so a second concurrent open (which V4L2
 /// rejects) never happens. Exits when the stop token no longer matches.
 fn start_live_preview(s: &mut State) {
+    use std::sync::atomic::Ordering;
     let Some(handle) = s.handle.clone() else { return };
-    s.live_seq += 1;
-    let seq = s.live_seq;
+    // Single-token generation: the loop runs while live_ctl still equals
+    // seq; any stop (Cancel/outflow/capture-taken) bumps live_ctl and the
+    // stale loop/frame is dropped.
+    let seq = s.live_ctl.fetch_add(1, Ordering::SeqCst) + 1;
     s.live_active = false;
     s.live_error = None;
     let ctl = s.live_ctl.clone();
     std::thread::spawn(move || {
-        use std::sync::atomic::Ordering;
         let mut cam = match open_camera() {
             Ok(c) => c,
             Err(e) => {
                 let msg = format!("{e}. Check camera permissions.");
                 handle.update(move |s: &mut State, tx: &mut Tx| {
-                    if s.live_seq == seq && matches!(s.step, Step::Camera) {
+                    if s.live_ctl.load(Ordering::SeqCst) == seq && matches!(s.step, Step::Camera) {
                         s.fail(msg);
                         s.live_error = Some("Camera unavailable".to_owned());
                         tx.instant();
@@ -333,7 +335,7 @@ fn start_live_preview(s: &mut State) {
                     let rgba_full = rgb_to_rgba(&raw);
                     let (small, nw, nh) = downscale_rgba(&rgba_full, w, h, 320);
                     handle.update(move |s: &mut State, tx: &mut Tx| {
-                        if s.live_seq != seq || !matches!(s.step, Step::Camera) {
+                        if s.live_ctl.load(Ordering::SeqCst) != seq || !matches!(s.step, Step::Camera) {
                             return;
                         }
                         s.live_active = true;
@@ -360,7 +362,7 @@ fn start_live_preview(s: &mut State) {
                 Err(e) => {
                     let msg = format!("{e}. Check camera permissions.");
                     handle.update(move |s: &mut State, tx: &mut Tx| {
-                        if s.live_seq != seq || !matches!(s.step, Step::Camera) {
+                        if s.live_ctl.load(Ordering::SeqCst) != seq || !matches!(s.step, Step::Camera) {
                             return;
                         }
                         if !s.live_active {
