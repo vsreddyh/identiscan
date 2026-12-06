@@ -77,4 +77,4 @@ accepted). Always uses the real capture path.
 - Every size derives from the window size, so small touchscreens and large displays scale proportionally (key pitch reserves a few px of slack so rows never overflow their area).
 - The on-screen keypad can be hidden (Show/Hide keyboard) for machines with a real keyboard; physical keys always work.
 - Physical keys: Backspace or Escape deletes a char on enter-roll, Escape cancels out of camera/preview, Enter triggers the primary action of the step (Verify / Capture / Submit).
-- Offscreen screenshots: cargo run --example shots renders every step to /tmp/opencode/slint-*.png (SHOT_W/SHOT_H/SHOT_TAG override size and filename suffix).
+- Offscreen screenshots: cargo run --offline --example shots renders the kiosk screens to /tmp/opencode/slint-*.png (enter-roll ± keypad, camera, preview, success; SHOT_W/SHOT_H/SHOT_TAG override size and filename infix). /tmp/opencode/user-blurred.jpg is used as the stand-in photo when present, otherwise an inline test pattern (never commit real faces).

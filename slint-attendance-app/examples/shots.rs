@@ -1,8 +1,13 @@
-//! Offscreen screenshots of the Slint kiosk UI (all four steps) for design review.
+//! Offscreen screenshots of the Slint kiosk UI for design review.
 //!
 //! Uses MinimalSoftwareWindow + SoftwareRenderer: no display server needed.
-//! Run: `cargo run --offline --example shots`
-//! Output: /tmp/opencode/slint-<step>.png
+//! Run: `cargo run --offline --example shots` (--offline needs the locked
+//! deps already fetched; drop it on a networked machine).
+//! Output (5 PNGs): /tmp/opencode/slint-enter-roll.png,
+//! slint-enter-roll-nokeypad.png, slint-camera.png, slint-preview.png,
+//! slint-success.png. SHOT_W/SHOT_H resize, SHOT_TAG adds an infix
+//! (e.g. SHOT_TAG=-dark). /tmp/opencode/user-blurred.jpg is used as the
+//! stand-in photo when present, otherwise an inline test pattern.
 
 use identiscan_slint::AppWindow;
 use slint::platform::{Platform, PlatformError, WindowAdapter};
@@ -31,6 +36,9 @@ fn shoot(
         ui.window().scale_factor()
     );
     ui.window().request_redraw();
+    if let Some(parent) = std::path::Path::new(path).parent() {
+        std::fs::create_dir_all(parent).expect("shot output dir");
+    }
     msw.draw_if_needed(|renderer| {
         let size = msw.size();
         let mut buffer = SharedPixelBuffer::<Rgb8Pixel>::new(size.width, size.height);
@@ -49,13 +57,27 @@ fn shoot(
 }
 
 fn load_preview_jpeg(path: &str) -> slint::Image {
-    let img = image::open(path).expect("preview jpeg").into_rgba8();
-    let (w, h) = (img.width(), img.height());
-    let buf = SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
-        img.as_raw(),
-        w,
-        h,
-    );
+    // Optional stand-in photo for the camera/preview screens: use it when
+    // present, otherwise fall back to an inline checkerboard so the example
+    // never panics on a fresh checkout (never commit real faces).
+    let rgba = match image::open(path) {
+        Ok(img) => {
+            let img = img.into_rgba8();
+            (img.width(), img.height(), img.into_raw())
+        }
+        Err(_) => {
+            let (w, h) = (320u32, 200u32);
+            let mut raw = vec![0u8; (w * h * 4) as usize];
+            for (i, px) in raw.chunks_exact_mut(4).enumerate() {
+                let x = (i as u32) % w;
+                let y = (i as u32) / w;
+                let on = ((x / 32 + y / 32) % 2) == 0;
+                px.copy_from_slice(if on { &[38, 99, 235, 255] } else { &[17, 24, 39, 255] });
+            }
+            (w, h, raw)
+        }
+    };
+    let buf = SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&rgba.2, rgba.0, rgba.1);
     slint::Image::from_rgba8(buf)
 }
 
@@ -63,6 +85,14 @@ fn main() -> Result<(), slint::PlatformError> {
     let w: u32 = std::env::var("SHOT_W").ok().and_then(|v| v.parse().ok()).unwrap_or(500);
     let h: u32 = std::env::var("SHOT_H").ok().and_then(|v| v.parse().ok()).unwrap_or(760);
     let tag = std::env::var("SHOT_TAG").unwrap_or_default();
+    // Verbatim infix before `.png`, with a `-` separator added when the tag
+    // doesn't already start with one: SHOT_TAG=-dark ->
+    // slint-enter-roll-dark.png; empty tag keeps slint-enter-roll.png.
+    let tag = if tag.is_empty() || tag.starts_with('-') || tag.starts_with('_') {
+        tag
+    } else {
+        format!("-{tag}")
+    };
     let msw = i_slint_renderer_software::MinimalSoftwareWindow::new(
         i_slint_renderer_software::RepaintBufferType::NewBuffer,
     );
