@@ -413,6 +413,7 @@ fn start_live_preview(state: &Shared) {
                     let mut s = st.lock().unwrap();
                     if s.live_seq == seq && s.step == Step::Camera {
                         fail(&mut s, format!("{e}. Check camera permissions."));
+                        s.live_error = Some("Camera unavailable".to_owned());
                         sync_ui(&s);
                     }
                 });
@@ -458,6 +459,7 @@ fn start_live_preview(state: &Shared) {
                         let mut s = st.lock().unwrap();
                         if s.live_seq == seq && s.step == Step::Camera && !s.live_active {
                             fail(&mut s, format!("{e}. Check camera permissions."));
+                            s.live_error = Some("Camera unavailable".to_owned());
                             sync_ui(&s);
                         }
                     });
