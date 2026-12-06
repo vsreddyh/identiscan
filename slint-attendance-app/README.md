@@ -3,15 +3,15 @@
 Native Slint 1.19 port of the Electron attendance kiosk
 (`Attendance_frontend/src/App.jsx`). Same flow, no Chromium:
 
-enter-roll (on-screen + physical keyboard) → `GET /admin/checkRoll` →
-camera (10 s auto-cancel) → V4L2 capture / demo frame → preview
+enter-roll (toggleable on-screen keypad + physical keyboard: Backspace/Escape deletes, Enter verifies) → `GET /admin/checkRoll` →
+camera (10 s auto-cancel, Enter captures, Escape cancels) → V4L2 capture → preview
 (10 s auto-cancel) → `POST /admin/compare` (multipart `rollNumber` +
 `photo` capture.jpg) → success (3 s auto-reset).
 
 ## Layout
 
 - `ui/appwindow.slint` — whole view (steps: enter-roll / camera /
-  preview / success, virtual keyboard, countdown text, toasts).
+  preview / submit / success, toggleable virtual keyboard, live camera viewfinder, step tracker, countdown pills, toasts).
 - `src/lib.rs` — all app code: state machine, `build_app()`,
   reqwest blocking HTTP, nokhwa V4L2 capture, countdown drivers,
   plus the unit tests.
@@ -70,5 +70,11 @@ flow from a driver thread — types TEST01 via key events, `verify()` →
 asserts camera step (real `GET /admin/checkRoll`), `capture()` →
 asserts preview with a real V4L2 JPEG, `submit()` → asserts the result
 toast (empty room ⇒ "No face found…"; already-checked-in variants also
-accepted). Uses the real capture path; the in-app "demo frame" button
-exists only for broken-camera smoke tests.
+accepted). Always uses the real capture path.
+
+## Kiosk UI notes
+
+- Every size derives from the window size, so small touchscreens and large displays scale proportionally (key pitch reserves a few px of slack so rows never overflow their area).
+- The on-screen keypad can be hidden (Show/Hide keyboard) for machines with a real keyboard; physical keys always work.
+- Physical keys: Backspace or Escape deletes a char on enter-roll, Escape cancels out of camera/preview, Enter triggers the primary action of the step (Verify / Capture / Submit).
+- Offscreen screenshots: cargo run --example shots renders every step to /tmp/opencode/slint-*.png (SHOT_W/SHOT_H/SHOT_TAG override size and filename suffix).

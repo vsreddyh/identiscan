@@ -1,8 +1,9 @@
 import { useState, useEffect } from "react";
 import AddStudentModal from "../components/AddStudentModal";
+import AdminLayout from "../components/AdminLayout";
 import axios from "axios";
 import { useNavigate } from "react-router";
-import { Plus } from "lucide-react";
+import { Plus, Users, TrendingUp, AlertTriangle, BadgeCheck } from "lucide-react";
 
 const Dashboard = () => {
   const navigate = useNavigate();
@@ -10,6 +11,12 @@ const Dashboard = () => {
   const [nextRowStart, setNextRowStart] = useState(10);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchInput, setSearchInput] = useState("");
+  const [stats, setStats] = useState({
+    total: 0,
+    average: 0,
+    needAttention: 0,
+    excellent: 0,
+  });
 
   // State for dropdowns
   const [batches1, setBatches1] = useState([]);
@@ -21,14 +28,6 @@ const Dashboard = () => {
   const [selectedClass1, setSelectedClass1] = useState(null);
   const [selectedClass2, setSelectedClass2] = useState(null);
 
-  const logout = () => {
-    axios
-      .post(`${import.meta.env.VITE_SERVER}/admin/logout`)
-      .then(() => navigate("/"))
-      .catch((err) => {
-        console.log(err);
-      });
-  };
   // Fetch students based on filters
   const fetchStudents = async () => {
     try {
@@ -48,7 +47,7 @@ const Dashboard = () => {
         id: student.student_id,
         name: student.studentName,
         roll: student.rollNumber,
-        percentage: `${student.percentage}%`,
+        percentage: student.percentage,
       }));
 
       setRows(formattedRows);
@@ -58,10 +57,41 @@ const Dashboard = () => {
     }
   };
 
+  // Overview stats across all students (single wide fetch, no backend change)
+  const fetchStats = async () => {
+    try {
+      const response = await axios.get(
+        `${import.meta.env.VITE_SERVER}/admin/getStudents`,
+        { params: { count: 1000 } },
+      );
+      const list = response.data || [];
+      const total = list.length;
+      const average =
+        total === 0
+          ? 0
+          : Math.round(
+              (list.reduce((sum, s) => sum + (s.percentage || 0), 0) / total) *
+                10,
+            ) / 10;
+      setStats({
+        total,
+        average,
+        needAttention: list.filter((s) => (s.percentage || 0) < 75).length,
+        excellent: list.filter((s) => (s.percentage || 0) >= 90).length,
+      });
+    } catch (error) {
+      console.error("Error fetching stats:", error);
+    }
+  };
+
   // Fetch students whenever filters change
   useEffect(() => {
     fetchStudents();
   }, [selectedBatch2, selectedClass2, searchInput, nextRowStart]);
+
+  useEffect(() => {
+    fetchStats();
+  }, []);
 
   // Fetch batches
   useEffect(() => {
@@ -132,45 +162,82 @@ const Dashboard = () => {
   const handleAddStudent = () => {
     // Refresh the student list after adding a new student
     fetchStudents();
+    fetchStats();
   };
 
+  const statCards = [
+    {
+      label: "Total students",
+      value: stats.total,
+      Icon: Users,
+      ring: "bg-indigo-50 text-indigo-600",
+    },
+    {
+      label: "Average attendance",
+      value: `${stats.average}%`,
+      Icon: TrendingUp,
+      ring: "bg-emerald-50 text-emerald-600",
+    },
+    {
+      label: "Need attention (<75%)",
+      value: stats.needAttention,
+      Icon: AlertTriangle,
+      ring: "bg-red-50 text-red-600",
+    },
+    {
+      label: "Excellent (90%+)",
+      value: stats.excellent,
+      Icon: BadgeCheck,
+      ring: "bg-amber-50 text-amber-600",
+    },
+  ];
+
   return (
-    <div className="p-6 font-sans bg-gray-100 min-h-screen">
-      {/* Logout Button */}
-      <div className="flex justify-end mb-4">
+    <AdminLayout
+      active="dashboard"
+      title="Overview"
+      subtitle="Attendance at a glance — activate today, then watch check-ins roll in."
+      actions={
         <button
-          onClick={logout}
-          className="bg-red-500 text-white py-2 px-6 rounded-lg shadow-md hover:bg-red-600 transition"
+          onClick={addDay}
+          className="bg-indigo-600 text-white py-2 px-5 rounded-xl shadow-md shadow-indigo-600/20 hover:bg-indigo-700 transition text-sm font-semibold"
         >
-          Logout
+          Activate today
         </button>
+      }
+    >
+      {/* Stat cards */}
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+        {statCards.map(({ label, value, Icon, ring }) => (
+          <div
+            key={label}
+            className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 flex items-center gap-3"
+          >
+            <span className={`rounded-xl p-2.5 ${ring}`}>
+              <Icon size={22} />
+            </span>
+            <div>
+              <div className="text-2xl font-bold text-slate-900 leading-none">
+                {value}
+              </div>
+              <div className="text-xs text-slate-500 mt-1">{label}</div>
+            </div>
+          </div>
+        ))}
       </div>
 
-      {/* Top Row Containers */}
-      <div className="flex gap-8 mb-6">
-        <div
-          onClick={() => navigate("/manageBatches")}
-          className="flex-1 bg-gray-200 p-6 text-center font-semibold rounded-lg shadow-md"
-        >
-          Manage Batches
+      {/* Activate-day scope */}
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 mb-4">
+        <div className="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-3">
+          Activate attendance day for
         </div>
-        <div
-          onClick={() => navigate("/manageClasses")}
-          className="flex-1 bg-gray-200 p-6 text-center font-semibold rounded-lg shadow-md"
-        >
-          Manage Classes
-        </div>
-      </div>
-
-      {/* Dropdowns and Add Day Button */}
-      <div className="flex justify-between items-center mb-6">
-        <div className="flex gap-4">
+        <div className="flex flex-wrap gap-3">
           <select
             value={selectedBatch1?.id || ""}
             onChange={(e) =>
               setSelectedBatch1(batches1.find((b) => b.id == e.target.value))
             }
-            className="p-2 rounded-md border border-gray-300 shadow-md focus:ring-2 focus:ring-blue-500"
+            className="p-2 rounded-xl border border-slate-300 shadow-sm focus:ring-2 focus:ring-indigo-500 text-sm"
           >
             <option value="">All Batches</option>
             {batches1.length > 0 ? (
@@ -189,7 +256,7 @@ const Dashboard = () => {
               setSelectedClass1(classes1.find((c) => c.id == e.target.value))
             }
             disabled={!selectedBatch1}
-            className="p-2 rounded-md border border-gray-300 shadow-md focus:ring-2 focus:ring-blue-500"
+            className="p-2 rounded-xl border border-slate-300 shadow-sm focus:ring-2 focus:ring-indigo-500 text-sm disabled:opacity-60"
           >
             <option value="">All Classes</option>
             {classes1.length > 0 ? (
@@ -207,22 +274,17 @@ const Dashboard = () => {
             )}
           </select>
         </div>
-        <button
-          onClick={addDay}
-          className="bg-blue-500 text-white py-2 px-6 rounded-lg shadow-md hover:bg-blue-600 transition"
-        >
-          Add Day
-        </button>
       </div>
 
-      <div className="flex justify-between items-center mb-6">
-        <div className="flex gap-4">
+      {/* Filters + rows */}
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div className="p-4 border-b border-slate-100 flex flex-wrap gap-3">
           <select
             value={selectedBatch2?.id || ""}
             onChange={(e) =>
               setSelectedBatch2(batches2.find((b) => b.id == e.target.value))
             }
-            className="p-2 rounded-md border border-gray-300 shadow-md focus:ring-2 focus:ring-blue-500"
+            className="p-2 rounded-xl border border-slate-300 shadow-sm focus:ring-2 focus:ring-indigo-500 text-sm"
           >
             <option value="">All Batches</option>
             {batches2.length > 0 ? (
@@ -241,7 +303,7 @@ const Dashboard = () => {
               setSelectedClass2(classes2.find((c) => c.id == e.target.value))
             }
             disabled={!selectedBatch2}
-            className="p-2 rounded-md border border-gray-300 shadow-md focus:ring-2 focus:ring-blue-500"
+            className="p-2 rounded-xl border border-slate-300 shadow-sm focus:ring-2 focus:ring-indigo-500 text-sm disabled:opacity-60"
           >
             <option value="">All Classes</option>
             {classes2.length > 0 ? (
@@ -258,50 +320,71 @@ const Dashboard = () => {
               </option>
             )}
           </select>
+          <input
+            type="text"
+            placeholder="Search name or roll…"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            className="p-2 flex-1 min-w-40 rounded-xl border border-slate-300 shadow-sm focus:ring-2 focus:ring-indigo-500 text-sm"
+          />
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="bg-emerald-500 text-white py-2 px-4 rounded-xl shadow-md shadow-emerald-500/20 hover:bg-emerald-600 transition flex items-center gap-2 text-sm font-semibold"
+          >
+            <Plus size={18} />
+            Add Student
+          </button>
         </div>
-      </div>
 
-      {/* Filters Row */}
-      <div className="flex gap-4 mb-6 items-center">
-        <input
-          type="text"
-          placeholder="Search..."
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          className="p-2 flex-1 rounded-md border border-gray-300 shadow-md focus:ring-2 focus:ring-gray-500"
-        />
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="bg-green-500 text-white py-2 px-6 rounded-lg shadow-md hover:bg-green-600 transition flex items-center gap-2"
-        >
-          <Plus size={20} />
-          Add Student
-        </button>
-      </div>
-
-      {/* Rows of Data */}
-      <div className="border border-gray-300 rounded-lg overflow-hidden shadow-md">
+        <div className="hidden sm:grid grid-cols-[1fr_11rem_140px_150px] gap-2 px-6 py-2 text-xs font-semibold uppercase tracking-wide text-slate-400 bg-slate-50">
+          <span>Student</span>
+          <span>Roll number</span>
+          <span>Attendance</span>
+          <span className="text-right">Profile</span>
+        </div>
         {rows.length > 0 ? (
-          rows.map((row) => (
-            <div
-              key={row.id}
-              className="flex justify-between items-center p-4 border-b border-gray-200 last:border-b-0"
-            >
-              <span className="text-gray-700">{row.name}</span>
-              <span className="text-gray-500">{row.roll}</span>
-              <span className="text-green-600">{row.percentage}</span>
-              <button
-                onClick={() => {
-                  navigate(`/student/${row.id}`);
-                }}
-                className="bg-blue-500 text-white py-2 px-4 rounded-md shadow-md hover:bg-blue-600 transition"
+          rows.map((row) => {
+            const low = (row.percentage || 0) < 75;
+            return (
+              <div
+                key={row.id}
+                className={`flex flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3.5 border-t border-slate-100 hover:bg-slate-50 transition ${
+                  low ? "bg-red-50/40" : ""
+                }`}
               >
-                Show More
-              </button>
-            </div>
-          ))
+                <span className="min-w-44 flex-1">
+                  <span className="block font-medium text-slate-800">
+                    {row.name}
+                  </span>
+                  <span className="block text-slate-500 text-sm sm:hidden">
+                    {row.roll}
+                  </span>
+                </span>
+                <span className="hidden sm:block w-44 text-slate-500 text-sm">
+                  {row.roll}
+                </span>
+                <span
+                  className={`inline-flex w-fit items-center px-2.5 py-1 rounded-full text-xs font-bold ${
+                    low
+                      ? "bg-red-100 text-red-700"
+                      : "bg-emerald-100 text-emerald-700"
+                  }`}
+                >
+                  {row.percentage}%
+                </span>
+                <span className="ml-auto">
+                  <button
+                    onClick={() => navigate(`/student/${row.id}`)}
+                    className="bg-indigo-600 text-white py-1.5 px-4 rounded-lg shadow-sm hover:bg-indigo-700 transition text-sm font-medium"
+                  >
+                    Show More
+                  </button>
+                </span>
+              </div>
+            );
+          })
         ) : (
-          <div className="p-4 text-center text-gray-500">
+          <div className="p-10 text-center text-slate-500">
             No students found matching the criteria
           </div>
         )}
@@ -311,7 +394,7 @@ const Dashboard = () => {
       <div className="text-center mt-6">
         <button
           onClick={handleShowMore}
-          className="bg-gray-600 text-white py-2 px-6 rounded-lg shadow-md hover:bg-gray-700 transition"
+          className="bg-slate-700 text-white py-2 px-6 rounded-xl shadow-md hover:bg-slate-800 transition text-sm font-semibold"
         >
           Show More Students
         </button>
@@ -323,7 +406,7 @@ const Dashboard = () => {
         onClose={() => setIsModalOpen(false)}
         onAddStudent={handleAddStudent}
       />
-    </div>
+    </AdminLayout>
   );
 };
 

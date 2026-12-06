@@ -40,6 +40,17 @@ struct State {
     /// Decoded RGBA for on-screen preview (`El::pixels`).
     preview: Pixels,
     preview_label: String,
+    /// Live viewfinder frame (downscaled RGBA) + whether one has arrived.
+    live: Pixels,
+    live_active: bool,
+    live_error: Option<String>,
+    /// Stop token for the live loop (checked without locking state).
+    live_ctl: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    live_seq: u64,
+    /// Capture requested; the live loop consumes it on its next frame.
+    capture_pending: bool,
+    /// Hide the on-screen keypad when a real keyboard is attached.
+    show_keypad: bool,
     countdown: Option<u32>,
     countdown_seq: u64,
     success_seq: u64,
@@ -65,6 +76,13 @@ impl State {
             jpeg: None,
             preview: Pixels::new(),
             preview_label: String::new(),
+            live: Pixels::new(),
+            live_active: false,
+            live_error: None,
+            live_ctl: std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            live_seq: 0,
+            capture_pending: false,
+            show_keypad: true,
             countdown: None,
             countdown_seq: 0,
             success_seq: 0,
@@ -89,6 +107,12 @@ impl State {
         self.jpeg = None;
         self.preview = Pixels::new();
         self.preview_label.clear();
+        self.live = Pixels::new();
+        self.live_active = false;
+        self.live_error = None;
+        self.live_ctl.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.live_seq += 1;
+        self.capture_pending = false;
         self.countdown = None;
         self.busy.clear();
     }
@@ -191,7 +215,7 @@ struct Captured {
     jpeg: Vec<u8>,
 }
 
-fn grab_frame() -> Result<Captured, String> {
+fn open_camera() -> Result<nokhwa::Camera, String> {
     use nokhwa::pixel_format::RgbFormat;
     use nokhwa::utils::{CameraIndex, RequestedFormat, RequestedFormatType};
     use nokhwa::Camera;
@@ -201,25 +225,37 @@ fn grab_frame() -> Result<Captured, String> {
     let mut cam = Camera::new(index, fmt).map_err(|e| format!("Camera open failed: {e}"))?;
     cam.open_stream()
         .map_err(|e| format!("Camera stream failed: {e}"))?;
-    // Let auto-exposure settle briefly, mirroring the Electron getUserMedia warmup.
-    std::thread::sleep(Duration::from_millis(350));
+    Ok(cam)
+}
+
+fn grab_rgb(cam: &mut nokhwa::Camera) -> Result<(Vec<u8>, u32, u32), String> {
+    use nokhwa::pixel_format::RgbFormat;
     let buf = cam.frame().map_err(|e| format!("Capture failed: {e}"))?;
     let img = buf
         .decode_image::<RgbFormat>()
         .map_err(|e| format!("Decode failed: {e}"))?;
     let (w, h) = (img.width(), img.height());
+    Ok((img.into_raw(), w, h))
+}
+
+fn encode_jpeg_rgb(raw: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
+    let rgb = image::RgbImage::from_raw(w, h, raw.to_vec())
+        .ok_or_else(|| "Bad frame dimensions".to_string())?;
     let mut jpeg = Vec::new();
     {
         let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 80);
-        enc.encode_image(&img)
+        enc.encode_image(&rgb)
             .map_err(|e| format!("JPEG encode failed: {e}"))?;
     }
-    let raw = img.into_raw();
+    Ok(jpeg)
+}
+
+fn rgb_to_rgba(raw: &[u8]) -> Vec<u8> {
     let mut rgba = Vec::with_capacity(raw.len() / 3 * 4);
     for px in raw.chunks_exact(3) {
         rgba.extend_from_slice(&[px[0], px[1], px[2], 255]);
     }
-    Ok(Captured { rgba, width: w, height: h, jpeg })
+    rgba
 }
 
 /// Downscale a huge frame for on-screen preview so the atlas stays small.
@@ -260,35 +296,101 @@ fn verify_roll(s: &mut State) {
     });
 }
 
-fn capture_photo(s: &mut State) {
+/// Stream the live viewfinder while the camera step is active. Holds the
+/// single V4L2 open and pushes a downscaled frame ~10x/s; capture consumes
+/// the latest full-resolution frame, so a second concurrent open (which V4L2
+/// rejects) never happens. Exits when the stop token no longer matches.
+fn start_live_preview(s: &mut State) {
     let Some(handle) = s.handle.clone() else { return };
+    s.live_seq += 1;
+    let seq = s.live_seq;
+    s.live_active = false;
+    s.live_error = None;
+    let ctl = s.live_ctl.clone();
+    std::thread::spawn(move || {
+        use std::sync::atomic::Ordering;
+        let mut cam = match open_camera() {
+            Ok(c) => c,
+            Err(e) => {
+                let msg = format!("{e}. Check camera permissions.");
+                handle.update(move |s: &mut State, tx: &mut Tx| {
+                    if s.live_seq == seq && matches!(s.step, Step::Camera) {
+                        s.fail(msg);
+                        s.live_error = Some("Camera unavailable".to_owned());
+                        tx.instant();
+                    }
+                });
+                return;
+            }
+        };
+        std::thread::sleep(std::time::Duration::from_millis(350));
+        loop {
+            if ctl.load(Ordering::SeqCst) != seq {
+                break;
+            }
+            match grab_rgb(&mut cam) {
+                Ok((raw, w, h)) => {
+                    let rgba_full = rgb_to_rgba(&raw);
+                    let (small, nw, nh) = downscale_rgba(&rgba_full, w, h, 320);
+                    handle.update(move |s: &mut State, tx: &mut Tx| {
+                        if s.live_seq != seq || !matches!(s.step, Step::Camera) {
+                            return;
+                        }
+                        s.live_active = true;
+                        s.live.set(nw, nh, small);
+                        if s.capture_pending {
+                            s.capture_pending = false;
+                            s.live_ctl.fetch_add(1, Ordering::SeqCst);
+                            s.capture_seq += 1;
+                            let cseq = s.capture_seq;
+                            match encode_jpeg_rgb(&raw, w, h) {
+                                Ok(jpeg) => {
+                                    let rgba = rgb_to_rgba(&raw);
+                                    let cap = Captured { rgba, width: w, height: h, jpeg };
+                                    if apply_capture(s, cseq, cap) {
+                                        start_countdown(s, 10);
+                                    }
+                                }
+                                Err(e) => capture_failed(s, e),
+                            }
+                        }
+                        tx.instant();
+                    });
+                }
+                Err(e) => {
+                    let msg = format!("{e}. Check camera permissions.");
+                    handle.update(move |s: &mut State, tx: &mut Tx| {
+                        if s.live_seq != seq || !matches!(s.step, Step::Camera) {
+                            return;
+                        }
+                        if !s.live_active {
+                            s.fail(msg);
+                            s.live_error = Some("Camera unavailable".to_owned());
+                            tx.instant();
+                        }
+                    });
+                    break;
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(90));
+        }
+    });
+}
+
+fn capture_photo(s: &mut State) {
     if !s.busy.is_empty() {
         return;
     }
     s.error.clear();
+    // The live loop owns /dev/video0, so capture never grabs directly:
+    // flag the request and the loop consumes it on its next frame (~100ms).
+    // If the loop already died, its error is still waiting for us.
+    if let Some(e) = s.live_error.clone() {
+        s.fail(e);
+        return;
+    }
     s.busy = "Capturing…".to_owned();
-    // Tag this attempt: if the user Cancels while grab_frame() blocks, the
-    // landing below sees a stale seq and drops the frame instead of
-    // resurrecting Preview after an explicit Cancel.
-    s.capture_seq += 1;
-    let seq = s.capture_seq;
-    std::thread::spawn(move || match grab_frame() {
-        Ok(cap) => handle.update(move |s: &mut State, tx: &mut Tx| {
-            if apply_capture(s, seq, cap) {
-                tx.instant();
-            }
-        }),
-        Err(e) => handle.update(move |s: &mut State, tx: &mut Tx| {
-            // instant(): at rest the window draws nothing, so request the
-            // frame explicitly — otherwise the kiosk can sit on the stale
-            // camera screen until the next input (same reason every other
-            // background mutation in this file calls it).
-            if s.capture_seq == seq {
-                capture_failed(s, format!("{e}. Check camera permissions."));
-                tx.instant();
-            }
-        }),
-    });
+    s.capture_pending = true;
 }
 
 /// Publish a captured frame as the Preview step. Returns false and changes
@@ -327,39 +429,6 @@ fn capture_failed(s: &mut State, msg: String) {
 }
 
 /// Fake a capture without hardware (headless scenes, CI, broken cameras).
-fn demo_capture(s: &mut State) {
-    // 320x200 test pattern so `--snap` still exercises the preview path.
-    let (w, h) = (320u32, 200u32);
-    let mut rgba = vec![0u8; (w * h * 4) as usize];
-    for y in 0..h {
-        for x in 0..w {
-            let i = ((y * w + x) * 4) as usize;
-            let checker = ((x / 32 + y / 32) % 2) == 0;
-            rgba[i..i + 4].copy_from_slice(if checker {
-                &[38, 99, 235, 255]
-            } else {
-                &[17, 24, 39, 255]
-            });
-        }
-    }
-    s.preview.set(w, h, rgba);
-    s.preview_label = "Demo frame · no camera".to_owned();
-    let rgb: Vec<u8> = (0..(w * h) as usize)
-        .flat_map(|i| [((i * 37) % 255) as u8, 120, 200])
-        .collect();
-    let mut jpeg = Vec::new();
-    {
-        let _ = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 80).encode(
-            &rgb[..],
-            w,
-            h,
-            image::ExtendedColorType::Rgb8,
-        );
-    }
-    s.jpeg = Some(Arc::new(jpeg));
-    s.step = Step::Preview;
-    start_countdown(s, 10);
-}
 
 fn submit_attendance(s: &mut State) {
     let jpeg = match s.jpeg.clone() {
@@ -442,15 +511,18 @@ const KEYS: &[&[&str]] = &[
     &["Z", "X", "C", "V", "B", "N", "M"],
 ];
 
-fn key_button(key: &str) -> El {
+fn key_button(key: &str, dark: bool) -> El {
     let k = key.to_owned();
+    let t = tok::theme(dark);
     el()
         .key(format!("key-{key}"))
         .label(format!("Key {key}"))
-        .size(40.0, 50.0)
+        .h(50.0)
+        .grow(1.0)
         .radius(6.0)
-        .fill(tok::theme(false).card)
-        .child(text(key).font(type_::LABEL))
+        .fill(t.card)
+        .center()
+        .child(text(key).font(type_::LABEL).color(t.text))
         .on_press(move |s: &mut State| {
             if s.step == Step::EnterRoll {
                 s.roll.push_str(&k);
@@ -464,17 +536,29 @@ fn action_button(
     key: &str,
     enabled: bool,
     fill: rune::Color,
+    grow: f32,
+    dark: bool,
     on_press: impl Fn(&mut State) + 'static,
 ) -> El {
     let lbl = label.to_owned();
+    let t = tok::theme(dark);
+    // Primary (accent) buttons get white text; secondary card buttons get theme text
+    // so labels stay readable in both light and dark mode.
+    let fg = if enabled && fill == tok::accent(0, dark) {
+        rune::Color::WHITE
+    } else {
+        t.text
+    };
     let mut b = el()
         .key(key)
         .label(lbl.clone())
         .h(48.0)
+        .grow(grow)
         .px(18.0)
         .radius(8.0)
         .fill(fill)
-        .child(text(lbl).font(type_::LABEL));
+        .center()
+        .child(text(lbl).font(type_::LABEL).color(fg));
     if enabled {
         b = b.on_press(move |s: &mut State| on_press(s));
     }
@@ -516,45 +600,60 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     match s.step {
         Step::EnterRoll => {
-            let mut kb = col().key("keyboard").gap(6.0).center();
-            for (ri, row_keys) in KEYS.iter().enumerate() {
-                let mut r = row().key(format!("kb-row-{ri}")).gap(6.0).center();
-                for k in *row_keys {
-                    r = r.child(key_button(k));
-                }
-                kb = kb.child(r);
-            }
-            kb = kb.child(
-                el().key("key-delete").label("Delete").w(120.0).h(44.0).center().radius(6.0)
-                    .fill(t.card)
-                    .child(text("Delete").font(type_::LABEL))
-                    .on_press(|s: &mut State| {
-                        s.roll.pop();
-                    }),
+            root = root.child(
+                row().key("toggle-row").w_full().max_w(500.0).gap(6.0).center()
+                    .child(action_button(
+                        if s.show_keypad { "Hide on-screen keyboard" } else { "Show on-screen keyboard" },
+                        "toggle-keyboard",
+                        true,
+                        t.card,
+                        1.0,
+                        dark,
+                        |s| s.show_keypad = !s.show_keypad,
+                    )),
             );
-            root = root.child(kb);
+            if s.show_keypad {
+                let mut kb = col().key("keyboard").w_full().gap(6.0).center();
+                for (ri, row_keys) in KEYS.iter().enumerate() {
+                    let mut r = row().key(format!("kb-row-{ri}")).gap(6.0).w_full().max_w(500.0).center();
+                    for k in *row_keys {
+                        r = r.child(key_button(k, dark));
+                    }
+                    kb = kb.child(r);
+                }
+                root = root.child(kb);
+            }
             let can_verify = !s.roll.is_empty() && s.busy.is_empty();
-            root = root.child(action_button(
-                "Verify",
-                "verify",
-                can_verify,
-                if can_verify { tok::accent(0, dark) } else { t.control_off },
-                |s| verify_roll(s),
-            ));
+            root = root.child(
+                row().key("enter-actions").w_full().max_w(500.0).gap(6.0).center()
+                    .child(action_button("\u{232b} Backspace", "backspace", true, t.card, 1.0, dark, |s| {
+                        s.roll.pop();
+                    }))
+                    .child(action_button(
+                        "Verify",
+                        "verify",
+                        can_verify,
+                        if can_verify { tok::accent(0, dark) } else { t.control_off },
+                        2.0,
+                        dark,
+                        |s| verify_roll(s),
+                    )),
+            );
             root = root.child(
                 text(format!("Server: {}", s.server)).font(type_::BODY).color(t.text_secondary),
             );
         }
         Step::Camera => {
-            root = root.child(
-                col().key("camera").w_full().max_w(500.0).gap(10.0).center()
-                    .child(text("Align your face, then capture").font(type_::BODY).color(t.text))
-                    .child(
-                        el().key("viewfinder").w_full().h(240.0).radius(10.0).fill(t.card).child(
-                            text("Camera opens on Capture").font(type_::LABEL).color(t.text_secondary),
-                        ),
-                    ),
-            );
+            let mut cam = col().key("camera").w_full().max_w(500.0).gap(10.0).center()
+                .child(text("Look at the camera, then capture").font(type_::BODY).color(t.text));
+            cam = cam.child(if s.live_active {
+                el().key("live-view").w_full().h(240.0).radius(10.0).pixels(&s.live)
+            } else {
+                el().key("viewfinder").w_full().h(240.0).radius(10.0).fill(t.card).padding(12.0).center().child(
+                    text("Starting camera…").font(type_::LABEL).color(t.text_secondary),
+                )
+            });
+            root = root.child(cam);
             if let Some(c) = s.countdown {
                 root = root.child(
                     el().key("countdown").px(12.0).py(6.0).radius(6.0).fill(t.card).child(
@@ -563,10 +662,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                 );
             }
             root = root.child(
-                row().key("camera-actions").gap(12.0).center()
-                    .child(action_button("Capture Photo", "capture", s.busy.is_empty(), tok::accent(0, dark), |s| capture_photo(s)))
-                    .child(action_button("Use demo frame", "demo-capture", s.busy.is_empty(), t.control_off, |s| demo_capture(s)))
-                    .child(action_button("Cancel", "cancel", true, t.control_off, |s| {
+                row().key("camera-actions").w_full().max_w(500.0).gap(12.0).center()
+                    .child(action_button("Capture photo (Enter)", "capture", s.busy.is_empty(), tok::accent(0, dark), 2.0, dark, |s| capture_photo(s)))
+                    .child(action_button("Cancel (Esc)", "cancel", true, t.control_off, 1.0, dark, |s| {
                         s.countdown_seq += 1;
                         s.goto_enter_roll();
                     })),
@@ -586,9 +684,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                 );
             }
             root = root.child(
-                row().key("preview-actions").gap(12.0).center()
-                    .child(action_button("Submit", "submit", s.busy.is_empty(), tok::accent(0, dark), |s| submit_attendance(s)))
-                    .child(action_button("Cancel", "cancel", true, t.control_off, |s| {
+                row().key("preview-actions").w_full().max_w(500.0).gap(12.0).center()
+                    .child(action_button("Submit (Enter)", "submit", s.busy.is_empty(), tok::accent(0, dark), 2.0, dark, |s| submit_attendance(s)))
+                    .child(action_button("Retake (Esc)", "cancel", true, t.control_off, 1.0, dark, |s| {
                         s.countdown_seq += 1;
                         s.goto_enter_roll();
                     })),
@@ -609,11 +707,13 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         }
     }
 
-    // Physical keyboard: letters/digits append, Backspace deletes, Enter verifies.
-    // NOTE: this needs a focused element to fire. The kiosk must ALSO work with
-    // nothing focused (fresh boot, touchscreen users), so the identical logic
-    // lives in AppSpec::on_key below (window-level fallback). Both return true
-    // when they act, so a key is never applied twice.
+    // Physical keyboard: letters/digits append on enter-roll, Backspace (or
+    // Escape) deletes there, Enter verifies; on camera/preview Enter triggers
+    // Capture/Submit and Escape cancels. NOTE: this needs a focused element
+    // to fire. The kiosk must ALSO work with nothing focused (fresh boot,
+    // touchscreen users), so the identical logic lives in AppSpec::on_key
+    // below (window-level fallback). Both return true when they act, so a
+    // key is never applied twice.
     root.on_key(|s: &mut State, key: &rune::KeyEvent, tx: &mut Tx| {
         handle_hardware_key(s, key, tx)
     })
@@ -621,11 +721,38 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 
 /// Shared hardware-keyboard logic for `El::on_key` (focused) and
 /// `AppSpec::on_key` (nothing focused). Returns true when the key was consumed.
+/// Enter triggers the current step's primary action, Escape deletes a char on
+/// enter-roll and cancels out of camera/preview — mirroring the on-screen keys.
 fn hardware_key(s: &mut State, key: &rune::KeyEvent) -> bool {
-    if s.step != Step::EnterRoll {
-        return false;
-    }
     match &key.key {
+        Key::Escape => match s.step {
+            Step::EnterRoll => {
+                s.roll.pop();
+                true
+            }
+            Step::Camera | Step::Preview => {
+                s.countdown_seq += 1;
+                s.goto_enter_roll();
+                true
+            }
+            _ => false,
+        },
+        Key::Enter => match s.step {
+            Step::EnterRoll => {
+                verify_roll(s);
+                true
+            }
+            Step::Camera => {
+                capture_photo(s);
+                true
+            }
+            Step::Preview => {
+                submit_attendance(s);
+                true
+            }
+            _ => false,
+        },
+        _ if s.step != Step::EnterRoll => false,
         Key::Text(txt) if txt.len() == 1 => {
             if let Some(ch) = txt.chars().next() {
                 if ch.is_ascii_alphanumeric() {
@@ -636,12 +763,8 @@ fn hardware_key(s: &mut State, key: &rune::KeyEvent) -> bool {
             }
             false
         }
-        Key::Backspace => {
+        Key::Backspace | Key::Delete => {
             s.roll.pop();
-            true
-        }
-        Key::Enter => {
-            verify_roll(s);
             true
         }
         _ => false,
@@ -681,8 +804,7 @@ fn main() {
         ("preview", |s: &mut State| {
             s.step = Step::Preview;
             s.roll = "CS101".into();
-            // Headless-safe: real `demo_capture` spawns countdown threads with no
-            // AppHandle; replicate its pixels inline instead.
+            // Headless-safe test pattern (no camera needed for snapshots).
             let (w, h) = (320u32, 200u32);
             let mut rgba = vec![0u8; (w * h * 4) as usize];
             for (i, px) in rgba.chunks_exact_mut(4).enumerate() {
@@ -692,11 +814,12 @@ fn main() {
                 px.copy_from_slice(if checker { &[38, 99, 235, 255] } else { &[17, 24, 39, 255] });
             }
             s.preview.set(w, h, rgba);
-            s.preview_label = "Demo frame · no camera".to_owned();
+            s.preview_label = "Test frame".to_owned();
             s.jpeg = Some(Arc::new(vec![1, 2, 3]));
         }),
         ("success", |s: &mut State| {
             s.step = Step::Success;
+            s.roll = "CS101".into();
             s.success_info = "Attendance marked successfully!".into();
         }),
     ];
@@ -721,6 +844,7 @@ fn main() {
                     s.error.clear();
                     s.step = Step::Camera;
                     start_countdown(s, 10);
+                    start_live_preview(s);
                     dirty = true;
                 }
                 Err(e) => {
@@ -841,14 +965,15 @@ mod tests {
         // a single-shot V4L2 grab completes (and logs its cost).
         for i in 0..3 {
             let t = std::time::Instant::now();
-            match grab_frame() {
-                Ok(cap) => eprintln!(
-                    "grab {i}: {}x{} jpeg={}B dt={:?}",
-                    cap.width,
-                    cap.height,
-                    cap.jpeg.len(),
-                    t.elapsed()
-                ),
+            let outcome = (|| {
+                let mut cam = open_camera()?;
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                let (raw, w, h) = grab_rgb(&mut cam)?;
+                let jpeg = encode_jpeg_rgb(&raw, w, h)?;
+                Ok::<_, String>((w, h, jpeg.len()))
+            })();
+            match outcome {
+                Ok((w, h, n)) => eprintln!("grab {i}: {w}x{h} jpeg={n}B dt={:?}", t.elapsed()),
                 Err(e) => {
                     eprintln!("grab {i}: SKIPPED ({e})");
                     return;
@@ -912,8 +1037,25 @@ mod tests {
             &rune::KeyEvent { key: rune::Key::Enter, mods: Default::default() }
         ));
         assert!(!st.busy.is_empty());
-        // Other steps ignore keys.
+        // Escape on enter-roll deletes like Backspace.
+        assert!(hardware_key(
+            &mut st,
+            &rune::KeyEvent { key: rune::Key::Escape, mods: Default::default() }
+        ));
+        assert_eq!(st.roll, "");
+        // Other steps ignore typing; Enter triggers the step's action and
+        // Escape cancels out of camera/preview.
         st.step = Step::Camera;
         assert!(!hardware_key(&mut st, &key_text('x')));
+        // Enter on camera without a handle is a safe no-op that is consumed.
+        assert!(hardware_key(
+            &mut st,
+            &rune::KeyEvent { key: rune::Key::Enter, mods: Default::default() }
+        ));
+        assert!(hardware_key(
+            &mut st,
+            &rune::KeyEvent { key: rune::Key::Escape, mods: Default::default() }
+        ));
+        assert_eq!(st.step, Step::EnterRoll);
     }
 }

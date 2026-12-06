@@ -1,17 +1,16 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router";
 import axios from "axios";
+import AdminLayout from "../components/AdminLayout";
 import {
-  AcademicCapIcon,
-  PlusIcon,
-  TrashIcon,
-  ChevronDoubleUpIcon,
-  StopIcon,
-  ArrowLeftIcon,
-} from "@heroicons/react/24/solid";
+  GraduationCap,
+  Plus,
+  Trash2,
+  ChevronsUp,
+  PauseCircle,
+  X,
+} from "lucide-react";
 
 const ManageBatches = () => {
-  const navigate = useNavigate();
   const [batches, setBatches] = useState([]);
   const [error, setError] = useState("");
 
@@ -172,20 +171,7 @@ const ManageBatches = () => {
               }}
               className="text-gray-500 hover:text-gray-700 transition"
             >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                className="h-6 w-6"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
+              <X size={22} />
             </button>
           </div>
 
@@ -272,29 +258,21 @@ const ManageBatches = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 py-10 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-4xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-6 py-4 bg-indigo-600 text-white flex justify-between items-center">
-          <div className="flex items-center space-x-4">
-            <button
-              onClick={() => navigate("/dashboard")}
-              className="hover:bg-indigo-700 p-2 rounded-lg transition"
-            >
-              <ArrowLeftIcon className="h-6 w-6" />
-            </button>
-            <h1 className="text-2xl font-bold">Batch Management</h1>
-          </div>
-        </div>
-
+    <AdminLayout
+      active="batches"
+      title="Batches"
+      subtitle="Branches and admission years. Promote a batch to roll it into a new year."
+    >
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         {error && (
           <div className="p-4 bg-red-50 border-b border-red-200">
-            <p className="text-red-600">{error}</p>
+            <p className="text-red-600 text-sm">{error}</p>
           </div>
         )}
 
-        <div className="p-6">
-          <div className="mb-6 flex space-x-4">
-            <div className="flex-grow">
+        <div className="p-4 sm:p-6">
+          <div className="mb-6 flex flex-wrap gap-3">
+            <div className="flex-grow min-w-48">
               <input
                 type="text"
                 placeholder="Search batches..."
@@ -303,26 +281,26 @@ const ManageBatches = () => {
                   setSearchTerm(e.target.value);
                   getBatch(e.target.value);
                 }}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-4 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
               />
             </div>
             <button
               onClick={() => setModalMode("add")}
-              className="flex items-center space-x-2 bg-indigo-500 text-white px-4 py-2 rounded-lg hover:bg-indigo-600 transition"
+              className="flex items-center space-x-2 bg-indigo-600 text-white px-4 py-2 rounded-xl hover:bg-indigo-700 transition text-sm font-semibold shadow-md shadow-indigo-600/20"
             >
-              <PlusIcon className="h-5 w-5" />
+              <Plus size={18} />
               <span>Add Batch</span>
             </button>
           </div>
 
-          <div className="bg-white rounded-lg border">
+          <div className="bg-white rounded-xl border border-slate-200">
             {filteredBatches.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
-                <AcademicCapIcon className="h-12 w-12 text-gray-400 mb-4" />
+                <GraduationCap size={48} className="text-slate-300 mb-4" />
                 <h3 className="text-lg font-medium text-gray-900 mb-2">
                   No Batches Found
                 </h3>
-                <p className="text-gray-500">
+                <p className="text-gray-500 text-sm">
                   {searchTerm
                     ? "No batches match your search criteria"
                     : "Start by adding a new batch"}
@@ -332,19 +310,20 @@ const ManageBatches = () => {
               filteredBatches.slice(0, visibleCount).map((batch) => (
                 <div
                   key={batch.id}
-                  className={`flex items-center justify-between px-6 py-4 border-b hover:bg-gray-50 transition ${
+                  className={`flex items-center justify-between px-6 py-4 border-b border-slate-100 last:border-b-0 hover:bg-slate-50 transition ${
                     batch.status === "Active"
-                      ? "bg-green-50 border-green-100"
-                      : "bg-red-50 border-red-100"
+                      ? "bg-emerald-50/50"
+                      : "bg-red-50/50"
                   }`}
                 >
                   <div className="flex items-center space-x-4">
-                    <AcademicCapIcon
-                      className={`h-10 w-10 ${
+                    <GraduationCap
+                      size={38}
+                      className={
                         batch.status === "Active"
-                          ? "text-green-500"
+                          ? "text-emerald-500"
                           : "text-red-500"
-                      }`}
+                      }
                     />
                     <div>
                       <div className="font-semibold text-gray-800">
@@ -353,7 +332,7 @@ const ManageBatches = () => {
                       <div
                         className={`text-sm ${
                           batch.status === "Active"
-                            ? "text-green-600"
+                            ? "text-emerald-600"
                             : "text-red-600"
                         }`}
                       >
@@ -367,20 +346,20 @@ const ManageBatches = () => {
                         setSelectedBatch(batch);
                         setModalMode("promote");
                       }}
-                      className="text-green-500 hover:text-green-600 transition"
+                      className="text-emerald-500 hover:text-emerald-600 transition"
                       title="Promote"
                     >
-                      <ChevronDoubleUpIcon className="h-5 w-5" />
+                      <ChevronsUp size={20} />
                     </button>
                     <button
                       onClick={() => {
                         setSelectedBatch(batch);
                         setModalMode("deactivate");
                       }}
-                      className="text-yellow-500 hover:text-yellow-600 transition"
+                      className="text-amber-500 hover:text-amber-600 transition"
                       title="Deactivate"
                     >
-                      <StopIcon className="h-5 w-5" />
+                      <PauseCircle size={20} />
                     </button>
                     <button
                       onClick={() => {
@@ -390,7 +369,7 @@ const ManageBatches = () => {
                       className="text-red-500 hover:text-red-600 transition"
                       title="Delete"
                     >
-                      <TrashIcon className="h-5 w-5" />
+                      <Trash2 size={20} />
                     </button>
                   </div>
                 </div>
@@ -402,7 +381,7 @@ const ManageBatches = () => {
             <div className="text-center mt-6">
               <button
                 onClick={() => setVisibleCount((prev) => prev + 10)}
-                className="px-6 py-3 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 transition"
+                className="px-6 py-3 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition text-sm font-semibold"
               >
                 Load More
               </button>
@@ -412,7 +391,7 @@ const ManageBatches = () => {
       </div>
 
       {renderModal()}
-    </div>
+    </AdminLayout>
   );
 };
 

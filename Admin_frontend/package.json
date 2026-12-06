@@ -6,7 +6,7 @@
   "scripts": {
     "start": "vite",
     "dev": "vite",
-    "build": "vite build",
+    "build": "tailwindcss -i ./src/index.css -o ./src/output.css && vite build",
     "lint": "eslint .",
     "preview": "vite preview"
   },
