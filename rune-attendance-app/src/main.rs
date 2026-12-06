@@ -445,8 +445,6 @@ fn capture_failed(s: &mut State, msg: String) {
     s.goto_enter_roll();
 }
 
-/// Fake a capture without hardware (headless scenes, CI, broken cameras).
-
 fn submit_attendance(s: &mut State) {
     let jpeg = match s.jpeg.clone() {
         Some(j) => j,

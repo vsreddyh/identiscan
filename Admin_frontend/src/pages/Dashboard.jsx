@@ -95,11 +95,10 @@ const Dashboard = () => {
       });
     } catch (error) {
       console.error("Error fetching stats:", error);
-      if (error.response?.status === 404) {
-        // Empty scope: getStudents answers 404, not []. Reset so the cards
-        // never present the previous filter's numbers as current.
-        setStats({ total: 0, truncated: false, average: 0, needAttention: 0, excellent: 0 });
-      }
+      // Any failure (404 empty scope, 500, network): reset, matching the
+      // rows behaviour (setRows([])), so cards never show another scope's
+      // numbers as current.
+      setStats({ total: 0, truncated: false, average: 0, needAttention: 0, excellent: 0 });
     }
   };
 
@@ -173,12 +172,19 @@ const Dashboard = () => {
       .then(() => {
         alert("Added today");
         // Show what was just activated: mirror the activate scope into the
-        // view filters (their effects refetch), then refresh directly too
-        // in case the scopes were already equal.
+        // view filters. The filter effects refetch with the mirrored scope;
+        // only fetch directly when the scopes were already equal (no effect
+        // fires then). Never both: the direct calls close over the old
+        // scope and could clobber the effect-driven results if they land last.
+        const sameScope =
+          (selectedBatch2?.id ?? null) === (selectedBatch1?.id ?? null) &&
+          (selectedClass2?.id ?? null) === (selectedClass1?.id ?? null);
         setSelectedBatch2(selectedBatch1);
         setSelectedClass2(selectedClass1);
-        fetchStudents();
-        fetchStats();
+        if (sameScope) {
+          fetchStudents();
+          fetchStats();
+        }
       })
       .catch((error) =>
         console.error("Error activating day for class 1:", error),
