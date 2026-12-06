@@ -13,6 +13,7 @@ const Dashboard = () => {
   const [searchInput, setSearchInput] = useState("");
   const [stats, setStats] = useState({
     total: 0,
+    truncated: false,
     average: 0,
     needAttention: 0,
     excellent: 0,
@@ -57,14 +58,17 @@ const Dashboard = () => {
     }
   };
 
-  // Overview stats across all students (single wide fetch, no backend change)
+  // Overview stats (single wide fetch, no backend change). getStudents
+  // answers a limit, not a total, so detect a full page and say so.
+  const STAT_LIMIT = 1000;
   const fetchStats = async () => {
     try {
       const response = await axios.get(
         `${import.meta.env.VITE_SERVER}/admin/getStudents`,
-        { params: { count: 1000 } },
+        { params: { count: STAT_LIMIT } },
       );
       const list = response.data || [];
+      const truncated = list.length >= STAT_LIMIT;
       const total = list.length;
       const average =
         total === 0
@@ -75,6 +79,7 @@ const Dashboard = () => {
             ) / 10;
       setStats({
         total,
+        truncated,
         average,
         needAttention: list.filter((s) => (s.percentage || 0) < 75).length,
         excellent: list.filter((s) => (s.percentage || 0) >= 90).length,
@@ -168,7 +173,7 @@ const Dashboard = () => {
   const statCards = [
     {
       label: "Total students",
-      value: stats.total,
+      value: stats.truncated ? `${stats.total}+` : stats.total,
       Icon: Users,
       ring: "bg-indigo-50 text-indigo-600",
     },
@@ -225,6 +230,12 @@ const Dashboard = () => {
           </div>
         ))}
       </div>
+      {stats.truncated && (
+        <p className="text-xs text-slate-500 -mt-3 mb-6">
+          Stats cover the first {STAT_LIMIT} students — use batch/class
+          filters below for the full picture.
+        </p>
+      )}
 
       {/* Activate-day scope */}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 mb-4">

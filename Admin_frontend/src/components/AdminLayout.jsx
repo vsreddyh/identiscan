@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useNavigate, useLocation } from "react-router";
 import {
   LayoutDashboard,
@@ -22,11 +23,16 @@ const AdminLayout = ({ active, title, subtitle, actions, children }) => {
   const current =
     active || NAV.find((n) => n.path === location.pathname)?.key || "dashboard";
 
+  const [logoutFailed, setLogoutFailed] = useState(false);
+
+  // Only leave on success: a failed logout must NOT look like one —
+  // the server session may still be alive, so stay and say so.
   const logout = () => {
+    setLogoutFailed(false);
     axios
       .post(`${import.meta.env.VITE_SERVER}/admin/logout`)
       .then(() => navigate("/"))
-      .catch(() => navigate("/"));
+      .catch(() => setLogoutFailed(true));
   };
 
   return (
@@ -68,6 +74,11 @@ const AdminLayout = ({ active, title, subtitle, actions, children }) => {
             <LogOut size={18} />
             Logout
           </button>
+          {logoutFailed && (
+            <p className="text-xs text-red-300 mt-2 px-1">
+              Logout failed — still signed in. Retry.
+            </p>
+          )}
         </div>
       </aside>
 
