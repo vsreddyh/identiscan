@@ -59,16 +59,25 @@ const Dashboard = () => {
   };
 
   // Overview stats (single wide fetch, no backend change). getStudents
-  // answers a limit, not a total, so detect a full page and say so.
+  // answers a limit, not a total: probe one past the display limit so an
+  // exact-1000 deployment is not mislabeled, and stats follow the same
+  // batch/class filters as the rows below.
   const STAT_LIMIT = 1000;
   const fetchStats = async () => {
     try {
       const response = await axios.get(
         `${import.meta.env.VITE_SERVER}/admin/getStudents`,
-        { params: { count: STAT_LIMIT } },
+        {
+          params: {
+            count: STAT_LIMIT + 1,
+            ...(selectedBatch2 && { batch_id: selectedBatch2.id }),
+            ...(selectedClass2 && { class_id: selectedClass2.id }),
+          },
+        },
       );
-      const list = response.data || [];
-      const truncated = list.length >= STAT_LIMIT;
+      const page = response.data || [];
+      const truncated = page.length > STAT_LIMIT;
+      const list = truncated ? page.slice(0, STAT_LIMIT) : page;
       const total = list.length;
       const average =
         total === 0
@@ -89,14 +98,16 @@ const Dashboard = () => {
     }
   };
 
+  // Stats follow the batch/class filters, like the rows do.
+  useEffect(() => {
+    fetchStats();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedBatch2, selectedClass2]);
+
   // Fetch students whenever filters change
   useEffect(() => {
     fetchStudents();
   }, [selectedBatch2, selectedClass2, searchInput, nextRowStart]);
-
-  useEffect(() => {
-    fetchStats();
-  }, []);
 
   // Fetch batches
   useEffect(() => {
@@ -185,13 +196,13 @@ const Dashboard = () => {
     },
     {
       label: "Need attention (<75%)",
-      value: stats.needAttention,
+      value: stats.truncated ? `${stats.needAttention}+` : stats.needAttention,
       Icon: AlertTriangle,
       ring: "bg-red-50 text-red-600",
     },
     {
       label: "Excellent (90%+)",
-      value: stats.excellent,
+      value: stats.truncated ? `${stats.excellent}+` : stats.excellent,
       Icon: BadgeCheck,
       ring: "bg-amber-50 text-amber-600",
     },
@@ -232,8 +243,8 @@ const Dashboard = () => {
       </div>
       {stats.truncated && (
         <p className="text-xs text-slate-500 -mt-3 mb-6">
-          Stats cover the first {STAT_LIMIT} students — use batch/class
-          filters below for the full picture.
+          Based on the first {STAT_LIMIT} students for the current
+          batch/class filters — narrow the filters for exact totals.
         </p>
       )}
 

@@ -101,8 +101,21 @@ const AdminLayout = ({ active, title, subtitle, actions, children }) => {
                 <Icon size={18} />
               </button>
             ))}
+            <button
+              onClick={logout}
+              className={`p-2 rounded-lg hover:bg-white/10 ${logoutFailed ? "text-red-300 ring-1 ring-red-400" : ""}`}
+              aria-label="Logout"
+              title="Logout"
+            >
+              <LogOut size={18} />
+            </button>
           </div>
         </div>
+        {logoutFailed && (
+          <div className="md:hidden bg-red-500/15 text-red-200 text-xs px-4 py-2">
+            Logout failed — still signed in. Retry.
+          </div>
+        )}
 
         <main className="p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto w-full">
           {(title || actions) && (
