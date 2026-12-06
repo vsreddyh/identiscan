@@ -84,6 +84,7 @@ const App = () => {
   const successTimeoutRef = useRef(null);
   const cancelToEnterRoll = () => {
     clearCountdown();
+    setErrorMessage("");
     if (stream) {
       stream.getTracks().forEach((track) => track.stop());
     }
@@ -199,6 +200,7 @@ const App = () => {
   };
 
   const verifyRollNumber = () => {
+    setErrorMessage("");
     axios
       .get(
         `${import.meta.env.VITE_SERVER}/admin/checkRoll?rollNumber=${rollNumber}`,
@@ -274,6 +276,7 @@ const App = () => {
 
   const submitAttendance = () => {
     clearCountdown();
+    setErrorMessage("");
 
     // Native browser FormData. No manual Content-Type header: axios lets
     // the browser set multipart/form-data with its boundary automatically.

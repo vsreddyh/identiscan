@@ -45,11 +45,10 @@ Scenes: `enter-roll`, `camera`, `preview`, `success`.
 
 ## Performance test
 
-All commands below run from the **repo root** (the previous block ends inside
-`rune-attendance-app/`, so `cd ..` back first):
+All commands below run from the **repo root**:
 
 ```bash
-cd ..  # back to repo root if you followed the block above
+cd "$(git rev-parse --show-toplevel)"  # repo root, from anywhere
 bash tools/perf-test.sh            # release build + tests + headless comparison
 python3 tools/perf-compare.py      # headless measurement only
 python3 tools/measure-windowed.py electron  # windowed on Xvfb :99

@@ -95,6 +95,11 @@ const Dashboard = () => {
       });
     } catch (error) {
       console.error("Error fetching stats:", error);
+      if (error.response?.status === 404) {
+        // Empty scope: getStudents answers 404, not []. Reset so the cards
+        // never present the previous filter's numbers as current.
+        setStats({ total: 0, truncated: false, average: 0, needAttention: 0, excellent: 0 });
+      }
     }
   };
 

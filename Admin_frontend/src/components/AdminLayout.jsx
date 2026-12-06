@@ -112,7 +112,7 @@ const AdminLayout = ({ active, title, subtitle, actions, children }) => {
           </div>
         </div>
         {logoutFailed && (
-          <div className="md:hidden bg-red-500/15 text-red-200 text-xs px-4 py-2">
+          <div className="md:hidden bg-red-100 border border-red-200 text-red-700 text-xs px-4 py-2">
             Logout failed — still signed in. Retry.
           </div>
         )}
