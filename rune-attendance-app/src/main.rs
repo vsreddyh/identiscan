@@ -4,9 +4,9 @@
 //! enter-roll (virtual keyboard) -> GET /admin/checkRoll -> camera/capture ->
 //! preview -> POST /admin/compare (multipart roll + JPEG) -> success.
 //!
-//! Run natively:   `IDENTISCAN_SERVER=http://localhost:5003 cargo run`
-//! Headless check: `cargo run -- --snap target/rune.png --scene preview`
-//!                 `cargo run -- --tree target/rune.json --scene enter-roll`
+//! Run natively (from the crate dir):   `cd rune-attendance-app && IDENTISCAN_SERVER=http://localhost:5003 cargo run`
+//! Headless check (from the crate dir): `cd rune-attendance-app && cargo run -- --snap target/rune.png --scene preview`
+//!                                      `cd rune-attendance-app && cargo run -- --tree target/rune.json --scene enter-roll`
 
 #![forbid(unsafe_code)]
 

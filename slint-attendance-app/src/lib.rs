@@ -2,11 +2,11 @@
 //!
 //! Flow parity with `Attendance_frontend/src/App.jsx`:
 //! enter-roll (virtual + physical keyboard) -> GET /admin/checkRoll ->
-//! camera (10 s auto-cancel) -> capture (V4L2) / demo frame -> preview
+//! camera (10 s auto-cancel) -> capture (V4L2) -> preview
 //! (10 s auto-cancel) -> POST /admin/compare (multipart roll + JPEG) ->
 //! success (3 s auto-reset).
 //!
-//! Run: `IDENTISCAN_SERVER=http://localhost:5003 cargo run --release`
+//! Run (from the crate dir): `cd slint-attendance-app && IDENTISCAN_SERVER=http://localhost:5003 cargo run --release`
 
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer, SharedString, Weak};
 use std::sync::{Arc, Mutex};
