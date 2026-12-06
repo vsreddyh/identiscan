@@ -167,6 +167,11 @@ const Dashboard = () => {
       .post(`${import.meta.env.VITE_SERVER}/admin/activateToday`, body)
       .then(() => {
         alert("Added today");
+        // Show what was just activated: mirror the activate scope into the
+        // view filters (their effects refetch), then refresh directly too
+        // in case the scopes were already equal.
+        setSelectedBatch2(selectedBatch1);
+        setSelectedClass2(selectedClass1);
         fetchStudents();
         fetchStats();
       })

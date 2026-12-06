@@ -89,16 +89,29 @@ const App = () => {
     }
     setStep("enter-roll");
   };
+  // Preview → camera with the verified roll kept (true "Retake", mirroring
+  // the native kiosks): rejected frame dropped, stream + countdown restart.
+  // (Going home instead is Cancel.)
+  const retakeToCamera = () => {
+    clearCountdown();
+    setCapturedImage(null);
+    setErrorMessage("");
+    setStep("camera");
+    startCamera();
+  };
   // Handle physical keyboard input.
   // enter-roll: typing, Backspace/Escape deletes, Enter verifies.
-  // camera/preview: Enter triggers Capture/Submit, Escape cancels.
+  // camera: Enter captures, Escape cancels home.
+  // preview: Enter submits, Escape retakes (roll kept).
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
         if (step === "enter-roll") {
           handleDeleteKey();
-        } else if (step === "camera" || step === "preview") {
+        } else if (step === "camera") {
           cancelToEnterRoll();
+        } else if (step === "preview") {
+          retakeToCamera();
         }
         return;
       }
@@ -363,13 +376,10 @@ const App = () => {
               Submit (Enter)
             </button>
             <button
-              onClick={() => {
-                setCapturedImage(null);
-                cancelToEnterRoll();
-              }}
+              onClick={retakeToCamera}
               className="cancel-button"
             >
-              Cancel (Esc)
+              Retake (Esc)
             </button>
           </div>
         </div>

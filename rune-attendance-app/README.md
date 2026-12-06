@@ -10,7 +10,7 @@ Flow parity with `Attendance_frontend/src/App.jsx`:
 enter-roll (virtual + physical keyboard)
   → GET /admin/checkRoll?rollNumber=…
   → camera (10s auto-cancel) → Capture (live V4L2 viewfinder)
-  → preview (10s auto-cancel) → POST /admin/compare (multipart roll + JPEG)
+  → preview (10s auto-cancel, Esc retakes with the roll kept) → POST /admin/compare (multipart roll + JPEG)
   → success (3s auto-reset)
 ```
 
@@ -82,8 +82,9 @@ Headless throughout for the fast path; windowed + full-stack E2E documented in
   it on the next frame, so V4L2 is never opened twice.
 - On-screen keyboard has a show/hide toggle, a `Backspace` key, and full-width
   responsive rows. Physical keys: letters/digits append on enter-roll,
-  `Backspace`/`Esc` deletes there, `Enter` verifies; on camera/preview `Enter`
-  triggers Capture/Submit and `Esc` cancels — mirroring the on-screen keys.
+  `Backspace`/`Esc` deletes there, `Enter` verifies; on camera `Enter`
+  captures and `Esc` cancels home; on preview `Enter` submits and `Esc`
+  retakes with the roll kept — mirroring the on-screen keys.
 - No touchscreen on-screen keyboard IME: the virtual keyboard is Rune buttons,
   matching the React kiosk layout.
 - Physical keyboard works with nothing focused via `AppSpec::on_key`
