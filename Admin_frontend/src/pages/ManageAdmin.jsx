@@ -1,25 +1,10 @@
 import { useState, useEffect } from "react";
 import axios from "axios";
-import { useNavigate } from "react-router";
-import {
-  UserCircleIcon,
-  PencilIcon,
-  TrashIcon,
-  PlusIcon,
-  ArrowLeftOnRectangleIcon,
-} from "@heroicons/react/24/solid";
+import AdminLayout from "../components/AdminLayout";
+import { Users, Pencil, Trash2, Plus, X } from "lucide-react";
 
 const ManageAdmins = () => {
-  const navigate = useNavigate();
   const [admins, setAdmins] = useState([]);
-  const logout = () => {
-    axios
-      .post(`${import.meta.env.VITE_SERVER}/admin/logout`)
-      .then(() => navigate("/"))
-      .catch((err) => {
-        console.log(err);
-      });
-  };
   const getAdmins = (username) => {
     username = username || "";
     axios
@@ -325,20 +310,7 @@ const ManageAdmins = () => {
               }}
               className="text-gray-500 hover:text-gray-700 transition"
             >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                className="h-6 w-6"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
+              <X size={22} />
             </button>
           </div>
 
@@ -401,47 +373,40 @@ const ManageAdmins = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 py-10 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-4xl mx-auto bg-white rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-6 py-4 bg-indigo-600 text-white flex justify-between items-center">
-          <h1 className="text-2xl font-bold">Admin Management</h1>
-          <button
-            onClick={logout}
-            className="flex items-center space-x-2 hover:bg-indigo-700 px-3 py-2 rounded-lg transition"
-          >
-            <ArrowLeftOnRectangleIcon className="h-5 w-5" />
-            <span>Logout</span>
-          </button>
-        </div>
-
-        <div className="p-6">
-          <div className="mb-6 flex space-x-4">
-            <div className="flex-grow">
+    <AdminLayout
+      active="admins"
+      title="Admins"
+      subtitle="Staff who can manage batches, classes, and students."
+    >
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div className="p-4 sm:p-6">
+          <div className="mb-6 flex flex-wrap gap-3">
+            <div className="flex-grow min-w-48">
               <input
                 type="text"
                 placeholder="Search admins..."
                 value={searchTerm}
                 onChange={Search}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="w-full px-4 py-2 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 text-sm"
               />
             </div>
             <button
               onClick={() => setModalMode("add")}
-              className="flex items-center space-x-2 bg-indigo-500 text-white px-4 py-2 rounded-lg hover:bg-indigo-600 transition"
+              className="flex items-center space-x-2 bg-indigo-600 text-white px-4 py-2 rounded-xl hover:bg-indigo-700 transition text-sm font-semibold shadow-md shadow-indigo-600/20"
             >
-              <PlusIcon className="h-5 w-5" />
+              <Plus size={18} />
               <span>Add Admin</span>
             </button>
           </div>
 
-          <div className="bg-white rounded-lg border">
+          <div className="bg-white rounded-xl border border-slate-200">
             {admins.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
-                <UserCircleIcon className="h-12 w-12 text-gray-400 mb-4" />
+                <Users size={48} className="text-slate-300 mb-4" />
                 <h3 className="text-lg font-medium text-gray-900 mb-2">
                   No Admins Found
                 </h3>
-                <p className="text-gray-500">
+                <p className="text-gray-500 text-sm">
                   {searchTerm
                     ? "No administrators match your search criteria"
                     : "Start by adding a new administrator"}
@@ -451,10 +416,10 @@ const ManageAdmins = () => {
               admins.slice(0, visibleCount).map((admin) => (
                 <div
                   key={admin.id}
-                  className="flex items-center justify-between px-6 py-4 border-b hover:bg-gray-50 transition"
+                  className="flex items-center justify-between px-6 py-4 border-b border-slate-100 last:border-b-0 hover:bg-slate-50 transition"
                 >
                   <div className="flex items-center space-x-4">
-                    <UserCircleIcon className="h-10 w-10 text-indigo-500" />
+                    <Users size={36} className="text-indigo-500" />
                     <div>
                       <div className="font-semibold text-gray-800">
                         {admin.username}
@@ -467,10 +432,10 @@ const ManageAdmins = () => {
                         setSelectedAdmin(admin);
                         setModalMode("changePassword");
                       }}
-                      className="text-yellow-500 hover:text-yellow-600 transition"
+                      className="text-amber-500 hover:text-amber-600 transition"
                       title="Change Password"
                     >
-                      <PencilIcon className="h-5 w-5" />
+                      <Pencil size={20} />
                     </button>
                     <button
                       onClick={() => {
@@ -480,7 +445,7 @@ const ManageAdmins = () => {
                       className="text-red-500 hover:text-red-600 transition"
                       title="Delete Admin"
                     >
-                      <TrashIcon className="h-5 w-5" />
+                      <Trash2 size={20} />
                     </button>
                   </div>
                 </div>
@@ -492,7 +457,7 @@ const ManageAdmins = () => {
             <div className="text-center mt-6">
               <button
                 onClick={() => setVisibleCount((prev) => prev + 10)}
-                className="px-6 py-3 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 transition"
+                className="px-6 py-3 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition text-sm font-semibold"
               >
                 Load More
               </button>
@@ -502,8 +467,7 @@ const ManageAdmins = () => {
       </div>
 
       {renderModal()}
-    </div>
+    </AdminLayout>
   );
 };
-
 export default ManageAdmins;

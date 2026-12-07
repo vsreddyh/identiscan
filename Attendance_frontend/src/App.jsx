@@ -63,7 +63,7 @@ const VirtualKeyboard = ({ onKeyPress, onDelete }) => {
       ))}
       <div className="delete-button-container">
         <button onClick={onDelete} className="delete-button">
-          Delete
+          ⌫ Backspace
         </button>
       </div>
     </div>
@@ -77,27 +77,67 @@ const App = () => {
   const [step, setStep] = useState("enter-roll");
   const [stream, setStream] = useState(null);
   const [countdown, setCountdown] = useState(null);
+  const [showKeypad, setShowKeypad] = useState(true);
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const countdownEndRef = useRef(null);
   const successTimeoutRef = useRef(null);
-  // Handle physical keyboard input
+  const cancelToEnterRoll = () => {
+    clearCountdown();
+    setErrorMessage("");
+    if (stream) {
+      stream.getTracks().forEach((track) => track.stop());
+    }
+    setStep("enter-roll");
+  };
+  // Preview → camera with the verified roll kept (true "Retake", mirroring
+  // the native kiosks): rejected frame dropped, stream + countdown restart.
+  // (Going home instead is Cancel.)
+  const retakeToCamera = () => {
+    clearCountdown();
+    setCapturedImage(null);
+    setErrorMessage("");
+    setStep("camera");
+    startCamera();
+  };
+  // Handle physical keyboard input.
+  // enter-roll: typing, Backspace/Escape deletes, Enter verifies.
+  // camera: Enter captures, Escape cancels home.
+  // preview: Enter submits, Escape retakes (roll kept).
   useEffect(() => {
     const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        if (step === "enter-roll") {
+          handleDeleteKey();
+        } else if (step === "camera") {
+          cancelToEnterRoll();
+        } else if (step === "preview") {
+          retakeToCamera();
+        }
+        return;
+      }
+      if (e.key === "Enter") {
+        if (step === "enter-roll") {
+          verifyRollNumber();
+        } else if (step === "camera") {
+          capturePhoto();
+        } else if (step === "preview") {
+          submitAttendance();
+        }
+        return;
+      }
       if (step !== "enter-roll") return;
 
       if (/^[0-9a-zA-Z]$/.test(e.key)) {
         handleKeyPress(e.key.toUpperCase());
       } else if (e.key === "Backspace") {
         handleDeleteKey();
-      } else if (e.key === "Enter") {
-        verifyRollNumber();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [step, rollNumber]);
+  }, [step, rollNumber, stream, capturedImage]);
 
   useEffect(() => {
     if (errorMessage) {
@@ -160,6 +200,7 @@ const App = () => {
   };
 
   const verifyRollNumber = () => {
+    setErrorMessage("");
     axios
       .get(
         `${import.meta.env.VITE_SERVER}/admin/checkRoll?rollNumber=${rollNumber}`,
@@ -235,6 +276,7 @@ const App = () => {
 
   const submitAttendance = () => {
     clearCountdown();
+    setErrorMessage("");
 
     // Native browser FormData. No manual Content-Type header: axios lets
     // the browser set multipart/form-data with its boundary automatically.
@@ -277,10 +319,19 @@ const App = () => {
 
       {step === "enter-roll" && (
         <>
-          <VirtualKeyboard
-            onKeyPress={handleKeyPress}
-            onDelete={handleDeleteKey}
-          />
+          <button
+            onClick={() => setShowKeypad((v) => !v)}
+            className="toggle-button"
+            style={{ marginBottom: "0.5rem" }}
+          >
+            {showKeypad ? "Hide on-screen keyboard" : "Show on-screen keyboard"}
+          </button>
+          {showKeypad && (
+            <VirtualKeyboard
+              onKeyPress={handleKeyPress}
+              onDelete={handleDeleteKey}
+            />
+          )}
           <button
             onClick={verifyRollNumber}
             disabled={!rollNumber}
@@ -301,19 +352,10 @@ const App = () => {
           )}
           <div className="button-container">
             <button onClick={capturePhoto} className="capture-button">
-              Capture Photo
+              Capture Photo (Enter)
             </button>
-            <button
-              onClick={() => {
-                clearCountdown();
-                if (stream) {
-                  stream.getTracks().forEach((track) => track.stop());
-                }
-                setStep("enter-roll");
-              }}
-              className="cancel-button"
-            >
-              Cancel
+            <button onClick={cancelToEnterRoll} className="cancel-button">
+              Cancel (Esc)
             </button>
           </div>
         </div>
@@ -334,17 +376,13 @@ const App = () => {
           )}
           <div className="button-container">
             <button onClick={submitAttendance} className="submit-button">
-              Submit
+              Submit (Enter)
             </button>
             <button
-              onClick={() => {
-                clearCountdown();
-                setCapturedImage(null);
-                setStep("enter-roll");
-              }}
+              onClick={retakeToCamera}
               className="cancel-button"
             >
-              Cancel
+              Retake (Esc)
             </button>
           </div>
         </div>

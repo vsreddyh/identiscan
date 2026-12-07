@@ -1,0 +1,18 @@
+import { VerticalBox, HorizontalBox } from "std-widgets.slint";
+export component Mini inherits Window {
+    preferred-width: 320px;
+    preferred-height: 480px;
+    background: #f1f5f9;
+    VerticalBox {
+        padding: 12.8px;
+        HorizontalBox {
+            spacing: 6px;
+            alignment: center;
+            for i in [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : Rectangle {
+                width: 24.04px;
+                height: 40px;
+                background: #ff0000;
+            }
+        }
+    }
+}

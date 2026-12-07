@@ -9,8 +9,8 @@ Flow parity with `Attendance_frontend/src/App.jsx`:
 ```
 enter-roll (virtual + physical keyboard)
   → GET /admin/checkRoll?rollNumber=…
-  → camera (10s auto-cancel) → Capture (nokhwa) / demo frame
-  → preview (10s auto-cancel) → POST /admin/compare (multipart roll + JPEG)
+  → camera (10s auto-cancel) → Capture (live V4L2 viewfinder)
+  → preview (10s auto-cancel, Esc retakes with the roll kept) → POST /admin/compare (multipart roll + JPEG)
   → success (3s auto-reset)
 ```
 
@@ -25,8 +25,10 @@ IDENTISCAN_SERVER=http://localhost:5003 cargo run
 ```
 
 `IDENTISCAN_SERVER` (fallback `VITE_SERVER`, then `http://localhost:5003`)
-must point at the Express API. Camera is grabbed via `nokhwa` (V4L2 index 0);
-when no camera exists use **Use demo frame**.
+must point at the Express API. Camera is grabbed via `nokhwa` (V4L2 index 0)
+through a single-owner live viewfinder (~10 fps); Capture consumes the latest
+live frame so `/dev/video0` is never opened twice. There is no demo-frame
+button — without a camera the step reports `Camera unavailable`.
 
 ## Headless (agent) checks — no display needed
 
@@ -43,11 +45,10 @@ Scenes: `enter-roll`, `camera`, `preview`, `success`.
 
 ## Performance test
 
-All commands below run from the **repo root** (the previous block ends inside
-`rune-attendance-app/`, so `cd ..` back first):
+All commands below run from the **repo root**:
 
 ```bash
-cd ..  # back to repo root if you followed the block above
+cd "$(git rev-parse --show-toplevel)"  # repo root, from anywhere
 bash tools/perf-test.sh            # release build + tests + headless comparison
 python3 tools/perf-compare.py      # headless measurement only
 python3 tools/measure-windowed.py electron  # windowed on Xvfb :99
@@ -75,9 +76,14 @@ Headless throughout for the fast path; windowed + full-stack E2E documented in
 
 - Rune is pre-release (`dev` is never rewritten; this pins one rev). No pull
   requests are accepted upstream; issues only.
-- Camera path is single-shot (open → warm up → grab → close), not a live
-  viewfinder stream. A `Pixels` streaming viewfinder is the natural next step
-  (`examples/video-tiles` shows the pattern).
+- Camera path is a single-owner live loop (open → ~10 fps grabs → close on
+  step exit), not single-shot. Capture flags the request and the loop consumes
+  it on the next frame, so V4L2 is never opened twice.
+- On-screen keyboard has a show/hide toggle, a `Backspace` key, and full-width
+  responsive rows. Physical keys: letters/digits append on enter-roll,
+  `Backspace`/`Esc` deletes there, `Enter` verifies; on camera `Enter`
+  captures and `Esc` cancels home; on preview `Enter` submits and `Esc`
+  retakes with the roll kept — mirroring the on-screen keys.
 - No touchscreen on-screen keyboard IME: the virtual keyboard is Rune buttons,
   matching the React kiosk layout.
 - Physical keyboard works with nothing focused via `AppSpec::on_key`

@@ -2,11 +2,11 @@
 //!
 //! Flow parity with `Attendance_frontend/src/App.jsx`:
 //! enter-roll (virtual + physical keyboard) -> GET /admin/checkRoll ->
-//! camera (10 s auto-cancel) -> capture (V4L2) / demo frame -> preview
+//! camera (10 s auto-cancel) -> capture (V4L2) -> preview
 //! (10 s auto-cancel) -> POST /admin/compare (multipart roll + JPEG) ->
 //! success (3 s auto-reset).
 //!
-//! Run: `IDENTISCAN_SERVER=http://localhost:5003 cargo run --release`
+//! Run (from the crate dir): `cd slint-attendance-app && IDENTISCAN_SERVER=http://localhost:5003 cargo run --release`
 
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer, SharedString, Weak};
 use std::sync::{Arc, Mutex};
@@ -47,6 +47,12 @@ pub struct App {
     pub preview_pixels: Option<SharedPixelBuffer<Rgba8Pixel>>,
     pub preview_label: String,
     pub success_info: String,
+    /// Live viewfinder state: generation (stop token), whether a frame has
+    /// arrived yet, and the latest full-resolution RGB frame for capture.
+    pub live_seq: u64,
+    pub live_active: bool,
+    pub live_full: Option<(Vec<u8>, u32, u32)>,
+    pub live_error: Option<String>,
     pub countdown: Option<u32>,
     pub countdown_seq: u64,
     pub success_seq: u64,
@@ -147,7 +153,7 @@ struct Captured {
     jpeg: Vec<u8>,
 }
 
-fn grab_frame() -> Result<Captured, String> {
+fn open_camera() -> Result<nokhwa::Camera, String> {
     use nokhwa::pixel_format::RgbFormat;
     use nokhwa::utils::{CameraIndex, RequestedFormat, RequestedFormatType};
     use nokhwa::Camera;
@@ -157,22 +163,36 @@ fn grab_frame() -> Result<Captured, String> {
     let mut cam = Camera::new(index, fmt).map_err(|e| format!("Camera open failed: {e}"))?;
     cam.open_stream()
         .map_err(|e| format!("Camera stream failed: {e}"))?;
-    std::thread::sleep(Duration::from_millis(350));
+    Ok(cam)
+}
+
+/// Grab one full-resolution RGB frame (raw bytes + dimensions).
+fn grab_rgb(cam: &mut nokhwa::Camera) -> Result<(Vec<u8>, u32, u32), String> {
+    use nokhwa::pixel_format::RgbFormat;
     let buf = cam.frame().map_err(|e| format!("Capture failed: {e}"))?;
     let img = buf
         .decode_image::<RgbFormat>()
         .map_err(|e| format!("Decode failed: {e}"))?;
     let (w, h) = (img.width(), img.height());
+    Ok((img.into_raw(), w, h))
+}
+
+fn encode_jpeg_rgb(raw: &[u8], w: u32, h: u32) -> Result<Vec<u8>, String> {
+    let rgb = image::RgbImage::from_raw(w, h, raw.to_vec())
+        .ok_or_else(|| "Bad frame dimensions".to_string())?;
     let mut jpeg = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 80)
-        .encode_image(&img)
+        .encode_image(&rgb)
         .map_err(|e| format!("JPEG encode failed: {e}"))?;
-    let raw = img.into_raw();
+    Ok(jpeg)
+}
+
+fn rgb_to_rgba(raw: &[u8]) -> Vec<u8> {
     let mut rgba = Vec::with_capacity(raw.len() / 3 * 4);
     for px in raw.chunks_exact(3) {
         rgba.extend_from_slice(&[px[0], px[1], px[2], 255]);
     }
-    Ok(Captured { rgba, width: w, height: h, jpeg })
+    rgba
 }
 
 /// Push the Rust-side state into Slint properties in one place, then
@@ -186,20 +206,52 @@ fn sync_ui(s: &App) {
         ui.set_preview_label(s.preview_label.clone().into());
         ui.set_success_text(s.success_info.clone().into());
         ui.set_server_text(format!("Server: {}", s.server).into());
+        ui.set_live_active(s.live_active);
         ui.set_countdown(s.countdown.map(|c| c as i32).unwrap_or(-1));
         ui.invoke_refocus();
     }
+}
+
+/// Preview → camera with the verified roll kept (true "Retake"): mirrors the
+/// checkRoll-success transition. The rejected frame is dropped; countdown
+/// and live loop restart. (Going home instead is Cancel.)
+fn retake_to_camera(state: &Shared) {
+    {
+        let mut s = state.lock().unwrap();
+        if s.step != Step::Preview {
+            return;
+        }
+        s.countdown_seq += 1;
+        s.step = Step::Camera;
+        s.jpeg = None;
+        s.preview_pixels = None;
+        s.preview_label.clear();
+        s.busy.clear();
+        s.error.clear();
+        if let Some(ui) = s.ui.upgrade() {
+            ui.set_preview_image(Image::default());
+        }
+        sync_ui(&s);
+    }
+    start_countdown(state, 10);
+    start_live_preview(state);
 }
 
 fn goto_enter_roll(s: &mut App) {
     // Leaving home cancels everything in flight (capture generation bump, so
     // a late grab thread drops its frame instead of resurrecting Preview).
     s.capture_seq += 1;
+    s.live_seq += 1;
     s.step = Step::EnterRoll;
     s.jpeg = None;
     s.preview_pixels = None;
+    s.live_active = false;
+    s.live_full = None;
+    s.live_error = None;
     if let Some(ui) = s.ui.upgrade() {
         ui.set_preview_image(Image::default());
+        ui.set_live_image(Image::default());
+        ui.set_live_active(false);
     }
     s.preview_label.clear();
     s.countdown = None;
@@ -349,6 +401,7 @@ fn verify_roll(state: &Shared) {
                         sync_ui(&s);
                     }
                     start_countdown(&st, 10);
+                    start_live_preview(&st);
                 }
                 Err(e) => {
                     let mut s = st.lock().unwrap();
@@ -363,7 +416,92 @@ fn verify_roll(state: &Shared) {
     });
 }
 
+/// Stream live viewfinder frames while the camera step is active. Holds
+/// the V4L2 stream open and pushes a downscaled frame ~10x/s; capture
+/// consumes the latest full-resolution frame. Exits on generation bump
+/// (cancel, capture, timeout) or step change; the stream closes on drop.
+fn start_live_preview(state: &Shared) {
+    let seq = {
+        let mut s = state.lock().unwrap();
+        s.live_seq += 1;
+        s.live_active = false;
+        s.live_full = None;
+        sync_ui(&s);
+        s.live_seq
+    };
+    let st = state.clone();
+    std::thread::spawn(move || {
+        let mut cam = match open_camera() {
+            Ok(c) => c,
+            Err(e) => {
+                let _ = slint::invoke_from_event_loop(move || {
+                    let mut s = st.lock().unwrap();
+                    if s.live_seq == seq && s.step == Step::Camera {
+                        fail(&mut s, format!("{e}. Check camera permissions."));
+                        s.live_error = Some("Camera unavailable".to_owned());
+                        sync_ui(&s);
+                    }
+                });
+                return;
+            }
+        };
+        // Let auto-exposure settle before showing frames.
+        std::thread::sleep(Duration::from_millis(350));
+        loop {
+            {
+                let s = st.lock().unwrap();
+                if s.live_seq != seq || s.step != Step::Camera {
+                    break;
+                }
+            }
+            match grab_rgb(&mut cam) {
+                Ok((raw, w, h)) => {
+                    let stc = st.clone();
+                    // Downscale outside the UI thread; the Send-safe buffers
+                    // cross into the closure and the Image is built on the
+                    // UI thread (slint::Image is !Send).
+                    let rgba_full = rgb_to_rgba(&raw);
+                    let (sw, sh, small) = downscale(&rgba_full, w, h, 320);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        let mut s = stc.lock().unwrap();
+                        if s.live_seq != seq || s.step != Step::Camera {
+                            return;
+                        }
+                        s.live_full = Some((raw, w, h));
+                        s.live_active = true;
+                        let pixels = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+                            &small, sw, sh,
+                        );
+                        let img = Image::from_rgba8(pixels);
+                        if let Some(ui) = s.ui.upgrade() {
+                            ui.set_live_image(img);
+                        }
+                        sync_ui(&s);
+                    });
+                }
+                Err(e) => {
+                    let _ = slint::invoke_from_event_loop(move || {
+                        let mut s = st.lock().unwrap();
+                        if s.live_seq == seq && s.step == Step::Camera && !s.live_active {
+                            fail(&mut s, format!("{e}. Check camera permissions."));
+                            s.live_error = Some("Camera unavailable".to_owned());
+                            sync_ui(&s);
+                        }
+                    });
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(90));
+        }
+    });
+}
+
 fn capture_photo(state: &Shared) {
+    // Single camera owner: the live loop holds /dev/video0. Capture waits
+    // for a live frame (stream warm-up), then takes it and stops the loop.
+    // Never open the device here: a second concurrent open is what V4L2
+    // rejects. The generation bump happens when the frame is taken, not
+    // before, so the loop stays alive while we wait.
     let seq = {
         let mut s = state.lock().unwrap();
         if !s.busy.is_empty() {
@@ -371,75 +509,91 @@ fn capture_photo(state: &Shared) {
         }
         s.error.clear();
         s.busy = "Capturing…".into();
-        // Generation tag: a Cancel bumps it again via goto_enter_roll, so a
-        // late frame lands on a stale seq and is dropped.
-        s.capture_seq += 1;
-        let seq = s.capture_seq;
+        let seq = s.capture_seq + 1;
+        s.capture_seq = seq;
         sync_ui(&s);
         seq
     };
     let st = state.clone();
-    std::thread::spawn(move || match grab_frame() {
-        Ok(cap) => {
-            let _ = slint::invoke_from_event_loop(move || {
-                let applied = {
-                    let mut s = st.lock().unwrap();
-                    apply_capture(&mut s, seq, cap)
-                };
-                if applied {
-                    start_countdown(&st, 10);
-                }
+    std::thread::spawn(move || {
+        // Wait for the first live frame (stream warm-up); bail out if the
+        // step changed, the loop reported an error, or nothing arrives.
+        let mut stored = None;
+        let mut live_err: Option<String> = None;
+        for _ in 0..80 {
+            {
                 let s = st.lock().unwrap();
-                sync_ui(&s);
-            });
-        }
-        Err(e) => {
-            let _ = slint::invoke_from_event_loop(move || {
-                let mut s = st.lock().unwrap();
-                if s.capture_seq == seq {
-                    capture_failed(&mut s, format!("{e}. Check camera permissions."));
+                if s.step != Step::Camera {
+                    break;
                 }
-                sync_ui(&s);
-            });
+                if s.live_full.is_some() {
+                    break;
+                }
+                if s.live_error.is_some() {
+                    live_err = s.live_error.clone();
+                    break;
+                }
+            }
+            std::thread::sleep(Duration::from_millis(100));
         }
-    });
-}
-
-/// Fake a capture without hardware (CI, broken cameras, headless smoke tests).
-fn demo_capture(state: &Shared) {
-    {
-        let mut s = state.lock().unwrap();
-        if !s.busy.is_empty() {
-            return;
+        if stored.is_none() && live_err.is_none() {
+            let mut s = st.lock().unwrap();
+            if s.step == Step::Camera {
+                stored = s.live_full.take();
+                // Stop the loop now that its frame is consumed.
+                s.live_seq += 1;
+            }
         }
-        let (w, h) = (320u32, 200u32);
-        let mut rgba = vec![0u8; (w * h * 4) as usize];
-        for y in 0..h {
-            for x in 0..w {
-                let i = ((y * w + x) * 4) as usize;
-                let checker = ((x / 32 + y / 32) % 2) == 0;
-                rgba[i..i + 4].copy_from_slice(if checker {
-                    &[38, 99, 235, 255]
-                } else {
-                    &[17, 24, 39, 255]
+        let (raw, w, h) = match (stored, live_err) {
+            (Some(f), _) => f,
+            (None, Some(e)) => {
+                let _ = slint::invoke_from_event_loop(move || {
+                    let mut s = st.lock().unwrap();
+                    if s.capture_seq == seq {
+                        capture_failed(&mut s, e);
+                    }
+                    sync_ui(&s);
+                });
+                return;
+            }
+            (None, None) => {
+                let _ = slint::invoke_from_event_loop(move || {
+                    let mut s = st.lock().unwrap();
+                    if s.capture_seq == seq {
+                        capture_failed(&mut s, "Camera timed out — try again.".into());
+                    }
+                    sync_ui(&s);
+                });
+                return;
+            }
+        };
+        match encode_jpeg_rgb(&raw, w, h) {
+            Ok(jpeg) => {
+                let cap = Captured { rgba: rgb_to_rgba(&raw), width: w, height: h, jpeg };
+                let _ = slint::invoke_from_event_loop(move || {
+                    let applied = {
+                        let mut s = st.lock().unwrap();
+                        apply_capture(&mut s, seq, cap)
+                    };
+                    if applied {
+                        start_countdown(&st, 10);
+                    }
+                    let s = st.lock().unwrap();
+                    sync_ui(&s);
+                });
+            }
+            Err(e) => {
+                let _ = slint::invoke_from_event_loop(move || {
+                    let mut s = st.lock().unwrap();
+                    if s.capture_seq == seq {
+                        capture_failed(&mut s, e);
+                    }
+                    sync_ui(&s);
                 });
             }
         }
-        let pixels = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, w, h);
-        s.preview_pixels = Some(pixels.clone());
-        if let Some(ui) = s.ui.upgrade() {
-            ui.set_preview_image(Image::from_rgba8(pixels));
-        }
-        s.preview_label = "Demo frame · no camera".into();
-        s.jpeg = Some(vec![1, 2, 3]);
-        s.busy.clear();
-        s.step = Step::Preview;
-        sync_ui(&s);
-    }
-    // Guard dropped: start_countdown() locks the same Mutex.
-    start_countdown(state, 10);
+    });
 }
-
 fn submit_attendance(state: &Shared) {
     let req = {
         let mut s = state.lock().unwrap();
@@ -521,6 +675,10 @@ pub fn build_app() -> Result<(AppWindow, Shared), slint::PlatformError> {
         preview_pixels: None,
         preview_label: String::new(),
         success_info: String::new(),
+        live_seq: 0,
+        live_active: false,
+        live_full: None,
+        live_error: None,
         countdown: None,
         countdown_seq: 0,
         success_seq: 0,
@@ -589,10 +747,6 @@ pub fn build_app() -> Result<(AppWindow, Shared), slint::PlatformError> {
     }
     {
         let st = state.clone();
-        ui.on_demo_capture(move || demo_capture(&st));
-    }
-    {
-        let st = state.clone();
         ui.on_submit(move || submit_attendance(&st));
     }
     {
@@ -600,9 +754,15 @@ pub fn build_app() -> Result<(AppWindow, Shared), slint::PlatformError> {
         ui.on_cancel(move || {
             let mut s = st.lock().unwrap();
             s.countdown_seq += 1;
+            // Explicit Cancel leaves no trace: web clears too (parity).
+            s.error.clear();
             goto_enter_roll(&mut s);
             sync_ui(&s);
         });
+    }
+    {
+        let st = state.clone();
+        ui.on_retake(move || retake_to_camera(&st));
     }
 
     Ok((ui, state))
@@ -641,6 +801,10 @@ mod tests {
             preview_pixels: None,
             preview_label: String::new(),
             success_info: String::new(),
+            live_seq: 0,
+            live_active: false,
+            live_full: None,
+            live_error: None,
             countdown: None,
             countdown_seq: 0,
             success_seq: 0,
@@ -760,6 +924,36 @@ mod tests {
             assert_eq!(state.lock().unwrap().roll, "Q2");
             ui.invoke_delete_pressed();
             assert_eq!(state.lock().unwrap().roll, "Q");
+        }
+
+        #[test]
+        fn retake_returns_to_camera_with_roll() {
+            // Preview Retake must restart the camera flow, not go home:
+            // roll and step say Camera, rejected jpeg is dropped.
+            let (ui, state) = setup();
+            {
+                let mut s = state.lock().unwrap();
+                s.step = Step::Preview;
+                s.roll = "24CS001".into();
+                s.jpeg = Some(vec![1, 2, 3]);
+                sync_ui(&s);
+            }
+            ui.invoke_retake();
+            {
+                let s = state.lock().unwrap();
+                assert_eq!(s.step, Step::Camera);
+                assert_eq!(s.roll, "24CS001");
+                assert!(s.jpeg.is_none());
+            }
+            // Defuse the countdown/live threads the retake started:
+            // headless has no event loop, so stop them explicitly.
+            {
+                let mut s = state.lock().unwrap();
+                s.countdown_seq += 1;
+                s.live_seq += 1;
+                s.countdown = None;
+                sync_ui(&s);
+            }
         }
 
     }

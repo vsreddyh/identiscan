@@ -2347,6 +2347,7 @@ name = "identiscan-slint"
 version = "0.1.0"
 dependencies = [
  "i-slint-backend-testing",
+ "i-slint-renderer-software",
  "image",
  "nokhwa",
  "reqwest",

@@ -1,10 +1,116 @@
 // Identiscan kiosk window. Step ids: 0 enter-roll, 1 camera, 2 preview, 3 success.
-import { Button, VerticalBox, HorizontalBox } from "std-widgets.slint";
+//
+// Responsive: every size derives from the window size, so small kiosk
+// screens and large displays both render proportionally with no clipping.
+// Physical keys: Backspace/Escape = delete char on enter-roll, Escape =
+// Cancel home from camera / Retake from preview,
+// Enter = Verify/Capture/Submit per step.
+// The on-screen keypad can be hidden for machines with a real keyboard.
+import { VerticalBox, HorizontalBox } from "std-widgets.slint";
+
+component KeyButton inherits Rectangle {
+    in property <string> label;
+    in property <length> box-w;
+    in property <length> box-h;
+    in property <length> font-px;
+    callback tapped;
+    width: box-w;
+    height: box-h;
+    border-radius: 12px;
+    background: ta.pressed ? #e0e7ff : #ffffff;
+    border-width: 1px;
+    border-color: #e2e8f0;
+    Text {
+        text: root.label;
+        font-size: root.font-px;
+        font-weight: 600;
+        color: #1e293b;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        clicked => { root.tapped(); }
+    }
+}
+
+component PrimaryButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <length> box-h;
+    in property <length> font-px;
+    callback tapped;
+    border-radius: 12px;
+    height: box-h;
+    background: root.enabled ? (ta.pressed ? #4338ca : #4f46e5) : #cbd5e1;
+    Text {
+        text: root.label;
+        font-size: root.font-px;
+        font-weight: 700;
+        color: #ffffff;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.tapped(); }
+    }
+}
+
+component GhostButton inherits Rectangle {
+    in property <string> label;
+    in property <length> box-h;
+    in property <length> font-px;
+    callback tapped;
+    border-radius: 12px;
+    height: box-h;
+    background: ta.pressed ? #f1f5f9 : transparent;
+    border-width: 1px;
+    border-color: #cbd5e1;
+    Text {
+        text: root.label;
+        font-size: root.font-px;
+        font-weight: 600;
+        color: #475569;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        clicked => { root.tapped(); }
+    }
+}
+
+component StepDot inherits Rectangle {
+    in property <string> label;
+    in property <bool> reached;
+    in property <bool> current;
+    in property <length> root-width;
+    in property <length> font-px;
+    HorizontalBox {
+        spacing: 6px;
+        alignment: center;
+        Rectangle {
+            width: dot-d;
+            height: dot-d;
+            border-radius: dot-d / 2;
+            background: root.reached ? #a5b4fc : #475569;
+            border-width: root.current ? 2px : 0px;
+            border-color: #ffffff;
+        }
+        Text {
+            text: root.label;
+            font-size: root.font-px;
+            font-weight: root.current ? 700 : 400;
+            color: root.current ? #ffffff : #94a3b8;
+        }
+    }
+    property <length> dot-d: max(8px, root-width * 0.02);
+}
 
 export component AppWindow inherits Window {
     title: "Identiscan";
     preferred-width: 500px;
     preferred-height: 760px;
+    background: #f1f5f9;
 
     in-out property <string> roll: "";
     in-out property <string> step: "enter-roll";
@@ -13,17 +119,42 @@ export component AppWindow inherits Window {
     in-out property <string> preview-label: "";
     in-out property <string> success-text: "";
     in-out property <string> server-text: "";
+    in-out property <bool> show-keypad: true;
     in-out property <int> countdown: -1;
     in-out property <image> preview-image;
+    in-out property <image> live-image;
+    in-out property <bool> live-active: false;
+
+    // Responsive scale: everything follows the window size.
+    property <length> pad: max(12px, root.width * 0.04);
+    property <length> gap: max(6px, root.width * 0.024);
+    property <length> fs-hero: max(18px, root.width * 0.045);
+    property <length> fs-title: max(16px, root.width * 0.04);
+    property <length> fs-body: max(12px, root.width * 0.032);
+    property <length> fs-small: max(11px, root.width * 0.028);
+    property <length> fs-tiny: max(9px, root.width * 0.022);
+    // Key width leaves a few px of slack so content never overflows its
+    // area (fractional widths would otherwise trip the overflow path).
+    property <length> key-w: (root.width - pad * 2 - 9 * 6px - 4px) / 10;
+    property <length> key-h: max(40px, root.height * 0.062);
+    property <length> btn-h: max(44px, root.height * 0.062);
+    property <length> header-h: max(60px, root.height * 0.105);
+    property <length> roll-h: max(52px, root.height * 0.08);
+    property <length> radius: max(8px, root.width * 0.024);
+    property <length> badge-d: max(24px, root.width * 0.056);
+    property <length> badge-big: max(64px, root.width * 0.17);
+    property <length> view-h: max(180px, root.height * 0.32);
+    property <length> preview-h: max(160px, root.height * 0.26);
+    property <length> pill-h: max(34px, root.height * 0.052);
 
     callback key-typed(string);
     callback delete-pressed();
     callback enter-pressed();
     callback verify();
     callback capture();
-    callback demo-capture();
     callback submit();
     callback cancel();
+    callback retake();
 
     public function refocus() {
         fs.focus();
@@ -33,9 +164,21 @@ export component AppWindow inherits Window {
 
     fs := FocusScope {
         key-pressed(event) => {
-            if (step == "enter-roll") {
-                if (event.text == "\n") { root.enter-pressed(); accept }
-                else if (event.text == Key.Backspace) { root.delete-pressed(); accept }
+            if (event.text == Key.Escape) {
+                // Backspace key or Escape deletes a char on enter-roll;
+                // Escape cancels home from camera and retakes from preview.
+                if (step == "enter-roll") { root.delete-pressed(); accept }
+                else if (step == "camera") { root.cancel(); accept }
+                else if (step == "preview") { root.retake(); accept }
+                else { reject }
+            } else if (event.text == "\n") {
+                // Enter triggers the primary action of the current step.
+                if (step == "enter-roll") { root.enter-pressed(); accept }
+                else if (step == "camera") { root.capture(); accept }
+                else if (step == "preview") { root.submit(); accept }
+                else { reject }
+            } else if (step == "enter-roll") {
+                if (event.text == Key.Backspace) { root.delete-pressed(); accept }
                 else if (event.text != "") { root.key-typed(event.text); accept }
                 else { reject }
             } else {
@@ -44,141 +187,350 @@ export component AppWindow inherits Window {
         }
 
         VerticalBox {
-            padding: 20px;
-            spacing: 12px;
-            alignment: center;
+            padding: 0px;
+            spacing: 0px;
 
-            Text {
-                text: "Identiscan";
-                font-size: 20px;
-                font-weight: 700;
-                horizontal-alignment: center;
-            }
-
-            if !error-text.is-empty : Text {
-                text: error-text;
-                color: #b91c1c;
-                wrap: word-wrap;
-                horizontal-alignment: center;
-            }
-
-            if !busy-text.is-empty : Text {
-                text: busy-text;
-                color: #6b7280;
-                horizontal-alignment: center;
-            }
-
+            // Brand header with step tracker.
             Rectangle {
-                height: 52px;
-                border-radius: 6px;
-                background: #f3f4f6;
-                Text {
-                    text: roll == "" ? "Enter your roll number" : roll;
-                    font-size: 20px;
-                    color: roll == "" ? #9ca3af : #111827;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                }
-            }
-
-            if step == "enter-roll" : VerticalBox {
-                spacing: 6px;
-                alignment: center;
-                for row-keys in [
-                    ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
-                    ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
-                    ["A", "S", "D", "F", "G", "H", "J", "K", "L"],
-                    ["Z", "X", "C", "V", "B", "N", "M"],
-                ] : HorizontalBox {
-                    spacing: 6px;
-                    alignment: center;
-                    for key in row-keys : Button {
-                        text: key;
-                        min-width: 40px;
-                        min-height: 50px;
-                        clicked => { root.key-typed(key); }
+                background: #0f172a;
+                height: header-h;
+                HorizontalBox {
+                    padding-left: pad;
+                    padding-right: pad;
+                    spacing: 8px;
+                    alignment: space-between;
+                    VerticalBox {
+                        alignment: center;
+                        Text {
+                            text: "Identiscan";
+                            font-size: fs-hero;
+                            font-weight: 700;
+                            color: #ffffff;
+                        }
+                        Text {
+                            text: "Face attendance kiosk";
+                            font-size: fs-tiny;
+                            color: #94a3b8;
+                        }
+                    }
+                    HorizontalBox {
+                        spacing: 2px;
+                        alignment: end;
+                        StepDot {
+                            label: "Roll";
+                            reached: true;
+                            current: step == "enter-roll";
+                            root-width: root.width;
+                            font-px: fs-tiny;
+                        }
+                        StepDot {
+                            label: "Face";
+                            reached: step == "camera" || step == "preview" || step == "success";
+                            current: step == "camera" || step == "preview";
+                            root-width: root.width;
+                            font-px: fs-tiny;
+                        }
+                        StepDot {
+                            label: "Done";
+                            reached: step == "success";
+                            current: step == "success";
+                            root-width: root.width;
+                            font-px: fs-tiny;
+                        }
                     }
                 }
-                Button {
-                    text: "Delete";
-                    clicked => { root.delete-pressed(); }
-                }
-                Button {
-                    text: "Verify";
-                    enabled: roll != "" && busy-text == "";
-                    primary: true;
-                    clicked => { root.verify(); }
-                }
-                Text {
-                    text: server-text;
-                    color: #6b7280;
-                    horizontal-alignment: center;
-                }
             }
 
-            if step == "camera" : VerticalBox {
-                spacing: 10px;
-                Text {
-                    text: "Align your face, then capture";
+            VerticalBox {
+                padding: pad;
+                spacing: 0px;
+                alignment: step == "success" ? center : stretch;
+
+                if !error-text.is-empty : Rectangle {
+                    background: #fef2f2;
+                    border-radius: radius;
+                    border-width: 1px;
+                    border-color: #fecaca;
+                    HorizontalBox {
+                        padding: 12px;
+                        spacing: 10px;
+                        alignment: start;
+                        Rectangle {
+                            width: badge-d;
+                            height: badge-d;
+                            border-radius: badge-d / 2;
+                            background: #dc2626;
+                            Text {
+                                text: "!";
+                                font-size: badge-d * 0.55;
+                                font-weight: 700;
+                                color: #ffffff;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Text {
+                            text: error-text;
+                            color: #991b1b;
+                            font-size: fs-small;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                }
+
+                if !busy-text.is-empty : Text {
+                    text: busy-text;
+                    color: #64748b;
+                    font-size: fs-small;
                     horizontal-alignment: center;
                 }
-                Rectangle {
-                    height: 240px;
-                    border-radius: 10px;
-                    background: #f3f4f6;
+
+                if step == "enter-roll" : VerticalBox {
+                    spacing: gap;
+                    padding: 0px;
+
+                    Rectangle {
+                        height: roll-h;
+                        border-radius: radius;
+                        background: #ffffff;
+                        border-width: 1px;
+                        border-color: #e2e8f0;
+                        Text {
+                            text: roll == "" ? "Enter your roll number" : roll;
+                            font-size: fs-title;
+                            font-weight: 700;
+                            color: roll == "" ? #94a3b8 : #0f172a;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    HorizontalBox {
+                        GhostButton {
+                            label: show-keypad ? "Hide on-screen keyboard" : "Show on-screen keyboard";
+                            box-h: btn-h;
+                            font-px: fs-small;
+                            horizontal-stretch: 1;
+                            tapped => { show-keypad = !show-keypad; }
+                        }
+                    }
+
+                    if show-keypad : VerticalBox {
+                        spacing: 6px;
+                        padding: 0px;
+                        for row-keys in [
+                            ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+                            ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"],
+                            ["A", "S", "D", "F", "G", "H", "J", "K", "L"],
+                            ["Z", "X", "C", "V", "B", "N", "M"],
+                        ] : HorizontalBox {
+                            spacing: 6px;
+                            alignment: center;
+                            for key in row-keys : KeyButton {
+                                label: key;
+                                box-w: key-w;
+                                box-h: key-h;
+                                font-px: fs-body;
+                                tapped => { root.key-typed(key); }
+                            }
+                        }
+                    }
+
+                    HorizontalBox {
+                        spacing: 10px;
+                        GhostButton {
+                            label: "⌫ Backspace";
+                            box-h: btn-h;
+                            font-px: fs-small;
+                            horizontal-stretch: 1;
+                            tapped => { root.delete-pressed(); }
+                        }
+                        PrimaryButton {
+                            label: "Verify";
+                            enabled: roll != "" && busy-text == "";
+                            box-h: btn-h;
+                            font-px: fs-body;
+                            horizontal-stretch: 2;
+                            tapped => { root.verify(); }
+                        }
+                    }
+
                     Text {
-                        text: "Camera opens on Capture";
-                        color: #6b7280;
+                        text: server-text;
+                        font-size: fs-tiny;
+                        color: #94a3b8;
                         horizontal-alignment: center;
-                        vertical-alignment: center;
                     }
                 }
-                if countdown >= 0 : Text {
-                    text: "Auto-cancel in " + countdown + "s";
-                    color: #854d0e;
-                    horizontal-alignment: center;
-                }
-                HorizontalBox {
-                    spacing: 12px;
-                    alignment: center;
-                    Button { text: "Capture Photo"; primary: true; clicked => { root.capture(); } }
-                    Button { text: "Use demo frame"; clicked => { root.demo-capture(); } }
-                    Button { text: "Cancel"; clicked => { root.cancel(); } }
-                }
-            }
 
-            if step == "preview" : VerticalBox {
-                spacing: 10px;
-                Image {
-                    source: preview-image;
-                    image-fit: contain;
-                    min-height: 240px;
+                if step == "camera" : VerticalBox {
+                    spacing: gap;
+                    Text {
+                        text: "Look at the camera, then capture";
+                        font-size: fs-body;
+                        font-weight: 600;
+                        color: #1e293b;
+                        horizontal-alignment: center;
+                    }
+                    // Live viewfinder: the running camera feed fills the
+                    // card (corner marks stay as a framing cue). Until the
+                    // first frame arrives, a starting note is shown instead.
+                    Rectangle {
+                        height: view-h;
+                        border-radius: 16px;
+                        background: #0f172a;
+                        border-width: 1px;
+                        border-color: #334155;
+                        clip: true;
+                        if live-active : Image {
+                            source: live-image;
+                            width: 100%;
+                            height: 100%;
+                            image-fit: cover;
+                        }
+                        if !live-active : Text {
+                            text: "Starting camera…";
+                            font-size: fs-small;
+                            color: #94a3b8;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        // top-left
+                        Rectangle { x: 14px; y: 14px; width: 28px; height: 5px; border-radius: 2px; background: #a5b4fc; }
+                        Rectangle { x: 14px; y: 14px; width: 5px; height: 28px; border-radius: 2px; background: #a5b4fc; }
+                        // top-right
+                        Rectangle { x: parent.width - 42px; y: 14px; width: 28px; height: 5px; border-radius: 2px; background: #a5b4fc; }
+                        Rectangle { x: parent.width - 19px; y: 14px; width: 5px; height: 28px; border-radius: 2px; background: #a5b4fc; }
+                        // bottom-left
+                        Rectangle { x: 14px; y: parent.height - 19px; width: 28px; height: 5px; border-radius: 2px; background: #a5b4fc; }
+                        Rectangle { x: 14px; y: parent.height - 42px; width: 5px; height: 28px; border-radius: 2px; background: #a5b4fc; }
+                        // bottom-right
+                        Rectangle { x: parent.width - 42px; y: parent.height - 19px; width: 28px; height: 5px; border-radius: 2px; background: #a5b4fc; }
+                        Rectangle { x: parent.width - 19px; y: parent.height - 42px; width: 5px; height: 28px; border-radius: 2px; background: #a5b4fc; }
+                    }
+                    if countdown >= 0 : Rectangle {
+                        height: pill-h;
+                        background: #fef9c3;
+                        border-radius: 999px;
+                        border-width: 1px;
+                        border-color: #fde68a;
+                        HorizontalBox {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            padding-top: 6px;
+                            padding-bottom: 6px;
+                            alignment: center;
+                            Text {
+                                text: "Auto-cancel in " + countdown + "s";
+                                font-size: fs-small;
+                                font-weight: 600;
+                                color: #854d0e;
+                            }
+                        }
+                    }
+                    PrimaryButton {
+                        label: "Capture photo  (Enter)";
+                        box-h: btn-h;
+                        font-px: fs-body;
+                        tapped => { root.capture(); }
+                    }
+                    GhostButton {
+                        label: "Cancel  (Esc)";
+                        box-h: btn-h;
+                        font-px: fs-small;
+                        tapped => { root.cancel(); }
+                    }
                 }
-                Text {
-                    text: preview-label;
-                    color: #6b7280;
-                    horizontal-alignment: center;
-                }
-                if countdown >= 0 : Text {
-                    text: "Auto-cancel in " + countdown + "s";
-                    color: #854d0e;
-                    horizontal-alignment: center;
-                }
-                HorizontalBox {
-                    spacing: 12px;
-                    alignment: center;
-                    Button { text: "Submit"; primary: true; clicked => { root.submit(); } }
-                    Button { text: "Cancel"; clicked => { root.cancel(); } }
-                }
-            }
 
-            if step == "success" : Text {
-                text: success-text == "" ? "Attendance marked successfully!" : success-text;
-                color: #15803d;
-                font-size: 20px;
-                font-weight: 700;
-                wrap: word-wrap;
-                horizontal-alignment: center;
+                if step == "preview" : VerticalBox {
+                    spacing: gap;
+                    Rectangle {
+                        border-radius: 16px;
+                        background: #ffffff;
+                        border-width: 1px;
+                        border-color: #e2e8f0;
+                        VerticalBox {
+                            padding: 12px;
+                            Image {
+                                source: preview-image;
+                                image-fit: contain;
+                                min-height: preview-h;
+                            }
+                        }
+                    }
+                    Text {
+                        text: preview-label;
+                        font-size: fs-small;
+                        color: #64748b;
+                        horizontal-alignment: center;
+                    }
+                    if countdown >= 0 : Rectangle {
+                        height: pill-h;
+                        background: #fef9c3;
+                        border-radius: 999px;
+                        border-width: 1px;
+                        border-color: #fde68a;
+                        HorizontalBox {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            padding-top: 6px;
+                            padding-bottom: 6px;
+                            alignment: center;
+                            Text {
+                                text: "Auto-cancel in " + countdown + "s";
+                                font-size: fs-small;
+                                font-weight: 600;
+                                color: #854d0e;
+                            }
+                        }
+                    }
+                    PrimaryButton {
+                        label: "Submit attendance  (Enter)";
+                        box-h: btn-h;
+                        font-px: fs-body;
+                        tapped => { root.submit(); }
+                    }
+                    GhostButton {
+                        label: "Retake  (Esc)";
+                        box-h: btn-h;
+                        font-px: fs-small;
+                        tapped => { root.retake(); }
+                    }
+                }
+
+                if step == "success" : VerticalBox {
+                    spacing: gap;
+                    alignment: center;
+                    Rectangle {
+                        width: badge-big;
+                        height: badge-big;
+                        border-radius: badge-big / 2;
+                        background: #16a34a;
+                        Text {
+                            text: "✓";
+                            font-size: badge-big * 0.5;
+                            color: #ffffff;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        text: success-text == "" ? "Attendance marked successfully!" : success-text;
+                        color: #15803d;
+                        font-size: fs-title;
+                        font-weight: 700;
+                        wrap: word-wrap;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: "Returning to start…";
+                        font-size: fs-small;
+                        color: #94a3b8;
+                        horizontal-alignment: center;
+                    }
+                }
             }
         }
     }

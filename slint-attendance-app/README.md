@@ -3,15 +3,15 @@
 Native Slint 1.19 port of the Electron attendance kiosk
 (`Attendance_frontend/src/App.jsx`). Same flow, no Chromium:
 
-enter-roll (on-screen + physical keyboard) → `GET /admin/checkRoll` →
-camera (10 s auto-cancel) → V4L2 capture / demo frame → preview
-(10 s auto-cancel) → `POST /admin/compare` (multipart `rollNumber` +
+enter-roll (toggleable on-screen keypad + physical keyboard: Backspace/Escape deletes, Enter verifies) → `GET /admin/checkRoll` →
+camera (10 s auto-cancel, Enter captures, Escape cancels home) → V4L2 capture → preview
+(10 s auto-cancel, Enter submits, Escape retakes with the roll kept) → `POST /admin/compare` (multipart `rollNumber` +
 `photo` capture.jpg) → success (3 s auto-reset).
 
 ## Layout
 
 - `ui/appwindow.slint` — whole view (steps: enter-roll / camera /
-  preview / success, virtual keyboard, countdown text, toasts).
+  preview / success, toggleable virtual keyboard, live camera viewfinder, step tracker, countdown pills, toasts).
 - `src/lib.rs` — all app code: state machine, `build_app()`,
   reqwest blocking HTTP, nokhwa V4L2 capture, countdown drivers,
   plus the unit tests.
@@ -26,7 +26,7 @@ Needs the backend stack already running (Express `IDENTISCAN_SERVER`,
 default `http://localhost:5003`, plus the Flask face service behind it).
 
 ```sh
-IDENTISCAN_SERVER=http://localhost:5003 cargo run --release
+cd slint-attendance-app && IDENTISCAN_SERVER=http://localhost:5003 cargo run --release
 ```
 
 Display notes (bare Xvfb has no window manager):
@@ -42,7 +42,7 @@ Display notes (bare Xvfb has no window manager):
 ## Tests
 
 ```sh
-cargo test --release            # 8 unit tests (headless testing backend)
+cd slint-attendance-app && cargo test --release  # 9 unit tests (headless testing backend)
 ```
 
 Unit tests use `i-slint-backend-testing::init_no_event_loop` — one
@@ -54,7 +54,7 @@ there by design and are covered by the E2E instead.
 ### E2E (real backend + real camera, headless, no X needed)
 
 ```sh
-IDENTISCAN_E2E=1 IDENTISCAN_SERVER=http://localhost:5003 \
+cd slint-attendance-app && IDENTISCAN_E2E=1 IDENTISCAN_SERVER=http://localhost:5003 \
   cargo test --release --test e2e -- --nocapture
 ```
 
@@ -70,5 +70,11 @@ flow from a driver thread — types TEST01 via key events, `verify()` →
 asserts camera step (real `GET /admin/checkRoll`), `capture()` →
 asserts preview with a real V4L2 JPEG, `submit()` → asserts the result
 toast (empty room ⇒ "No face found…"; already-checked-in variants also
-accepted). Uses the real capture path; the in-app "demo frame" button
-exists only for broken-camera smoke tests.
+accepted). Always uses the real capture path.
+
+## Kiosk UI notes
+
+- Every size derives from the window size, so small touchscreens and large displays scale proportionally (key pitch reserves a few px of slack so rows never overflow their area).
+- The on-screen keypad can be hidden (Show/Hide keyboard) for machines with a real keyboard; physical keys always work.
+- Physical keys: Backspace or Escape deletes a char on enter-roll, Escape cancels home from camera and retakes from preview (roll kept), Enter triggers the primary action of the step (Verify / Capture / Submit).
+- Offscreen screenshots: `(cd slint-attendance-app && cargo run --offline --example shots)` renders the kiosk screens to /tmp/opencode/slint-*.png (enter-roll ± keypad, camera, preview, success; SHOT_W/SHOT_H/SHOT_TAG override size and filename infix). /tmp/opencode/user-blurred.jpg is used as the stand-in photo when present, otherwise an inline test pattern (never commit real faces).

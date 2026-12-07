@@ -10,6 +10,7 @@ slint-build = "1"
 
 [dev-dependencies]
 i-slint-backend-testing = "=1.19.1"
+i-slint-renderer-software = "=1.19.1"
 
 [dependencies]
 slint = "1"
