@@ -754,6 +754,8 @@ pub fn build_app() -> Result<(AppWindow, Shared), slint::PlatformError> {
         ui.on_cancel(move || {
             let mut s = st.lock().unwrap();
             s.countdown_seq += 1;
+            // Explicit Cancel leaves no trace: web clears too (parity).
+            s.error.clear();
             goto_enter_roll(&mut s);
             sync_ui(&s);
         });

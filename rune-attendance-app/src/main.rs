@@ -401,9 +401,11 @@ fn capture_photo(s: &mut State) {
     s.error.clear();
     // The live loop owns /dev/video0, so capture never grabs directly:
     // flag the request and the loop consumes it on its next frame (~100ms).
-    // If the loop already died, its error is still waiting for us.
+    // If the loop already died, route through capture_failed like Slint:
+    // it reports the real error, defuses the armed camera countdown (no
+    // late "Timeout" clobber), and returns home with the message intact.
     if let Some(e) = s.live_error.clone() {
-        s.fail(e);
+        capture_failed(s, e);
         return;
     }
     s.busy = "Capturing…".to_owned();
@@ -681,6 +683,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                     .child(action_button("Capture photo (Enter)", "capture", s.busy.is_empty(), tok::accent(0, dark), 2.0, dark, |s| capture_photo(s)))
                     .child(action_button("Cancel (Esc)", "cancel", true, t.control_off, 1.0, dark, |s| {
                         s.countdown_seq += 1;
+                        s.error.clear();
                         s.goto_enter_roll();
                     })),
             );
@@ -747,6 +750,7 @@ fn hardware_key(s: &mut State, key: &rune::KeyEvent) -> bool {
             }
             Step::Camera => {
                 s.countdown_seq += 1;
+                s.error.clear();
                 s.goto_enter_roll();
                 true
             }
@@ -1072,11 +1076,13 @@ mod tests {
             &rune::KeyEvent { key: rune::Key::Enter, mods: Default::default() }
         ));
         // Escape on camera cancels home; on preview it retakes (roll kept).
+        st.error = "Camera open failed".into();
         assert!(hardware_key(
             &mut st,
             &rune::KeyEvent { key: rune::Key::Escape, mods: Default::default() }
         ));
         assert_eq!(st.step, Step::EnterRoll);
+        assert!(st.error.is_empty());
         st.step = Step::Preview;
         st.roll = "A1".into();
         assert!(hardware_key(

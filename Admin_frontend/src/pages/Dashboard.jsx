@@ -276,9 +276,11 @@ const Dashboard = () => {
         <div className="flex flex-wrap gap-3">
           <select
             value={selectedBatch1?.id || ""}
-            onChange={(e) =>
-              setSelectedBatch1(batches1.find((b) => b.id == e.target.value))
-            }
+            onChange={(e) => {
+              setSelectedBatch1(batches1.find((b) => b.id == e.target.value));
+              // Mismatched class would 404 as empty: clear it with the batch.
+              setSelectedClass1(null);
+            }}
             className="p-2 rounded-xl border border-slate-300 shadow-sm focus:ring-2 focus:ring-indigo-500 text-sm"
           >
             <option value="">All Batches</option>
@@ -323,9 +325,11 @@ const Dashboard = () => {
         <div className="p-4 border-b border-slate-100 flex flex-wrap gap-3">
           <select
             value={selectedBatch2?.id || ""}
-            onChange={(e) =>
-              setSelectedBatch2(batches2.find((b) => b.id == e.target.value))
-            }
+            onChange={(e) => {
+              setSelectedBatch2(batches2.find((b) => b.id == e.target.value));
+              // Mismatched class would 404 as empty: clear it with the batch.
+              setSelectedClass2(null);
+            }}
             className="p-2 rounded-xl border border-slate-300 shadow-sm focus:ring-2 focus:ring-indigo-500 text-sm"
           >
             <option value="">All Batches</option>
