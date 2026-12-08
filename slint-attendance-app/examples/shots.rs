@@ -144,7 +144,7 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_step(SharedString::from("preview"));
     ui.set_preview_image(load_preview_jpeg("/tmp/opencode/user-blurred.jpg"));
     ui.set_preview_label(SharedString::from("")); // title carries the instruction; real captures show dimensions
-ui.set_countdown(30); // failed submit arms 30 s background; note owns the slot down to 10 s
+ui.set_countdown(30); // failed submit arms 30 s background; title shows the failure, slot stays empty down to 10 s
     ui.set_error_text(SharedString::from("Face not recognised — try again"));
     shoot(&msw, &ui, &out("failed-face"));
     ui.set_error_text(SharedString::from(""));

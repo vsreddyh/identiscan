@@ -103,7 +103,9 @@ const App = () => {
   // Handle physical keyboard input.
   // enter-roll: typing, Backspace/Escape deletes, Enter verifies.
   // camera: Enter captures, Escape cancels home.
-  // preview: Enter submits, Escape retakes (roll kept).
+  // preview: Enter/Escape follow the buttons shown — clean preview Enter
+  // submits and Escape retakes; failed preview Enter retakes and Escape
+  // cancels home (Cancel is keyboard-reachable).
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
@@ -112,7 +114,13 @@ const App = () => {
         } else if (step === "camera") {
           cancelToEnterRoll();
         } else if (step === "preview") {
-          retakeToCamera();
+          // Follow the secondary button so Cancel stays
+          // keyboard-reachable on the failed screen.
+          if (errorMessage) {
+            cancelToEnterRoll();
+          } else {
+            retakeToCamera();
+          }
         }
         return;
       }
@@ -386,7 +394,7 @@ const App = () => {
                   Retake (Enter)
                 </button>
                 <button onClick={cancelToEnterRoll} className="cancel-button">
-                  Cancel
+                  Cancel (Esc)
                 </button>
               </>
             ) : (

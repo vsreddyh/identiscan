@@ -655,9 +655,11 @@ fn submit_attendance(state: &Shared) {
                         sync_ui(&s);
                     }
                     // Failed submit arms a 30 s background timer instead of
-                    // going dead: the note owns the countdown slot down to
-                    // 10 s, then the countdown itself surfaces — same swap
-                    // as the retake flow, buttons unchanged throughout.
+                    // going dead: the failure text moves into the preview
+                    // title, the fixed slot stays empty down to 10 s, then
+                    // the countdown itself surfaces. Retake / Cancel stay
+                    // keyboard-reachable (Enter retakes, Escape cancels)
+                    // throughout.
                     start_countdown(&st, 30);
                 }
             }
@@ -960,6 +962,28 @@ mod tests {
                 s.live_seq += 1;
                 s.countdown = None;
                 sync_ui(&s);
+            }
+        }
+
+        #[test]
+        fn failed_preview_esc_cancels() {
+            // Error on preview: Escape follows the secondary button
+            // (Cancel) home instead of retaking, so Cancel stays
+            // keyboard-reachable while Enter retakes.
+            let (ui, state) = setup();
+            {
+                let mut s = state.lock().unwrap();
+                s.step = Step::Preview;
+                s.roll = "24CS001".into();
+                s.jpeg = Some(vec![1, 2, 3]);
+                s.error = "Face not recognised".into();
+                sync_ui(&s);
+            }
+            key(&ui, "\u{1b}"); // what winit Escape maps to
+            {
+                let s = state.lock().unwrap();
+                assert_eq!(s.step, Step::EnterRoll);
+                assert!(s.error.is_empty());
             }
         }
 

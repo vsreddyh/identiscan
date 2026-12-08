@@ -713,7 +713,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
             } else {
                 row().key("preview-actions").w_full().max_w(500.0).gap(12.0).center()
                     .child(action_button("Retake (Enter)", "retake", s.busy.is_empty(), tok::accent(0, dark), 2.0, dark, |s| retake_to_camera(s)))
-                    .child(action_button("Cancel", "cancel", true, t.control_off, 1.0, dark, |s| {
+                    .child(action_button("Cancel (Esc)", "cancel", true, t.control_off, 1.0, dark, |s| {
                         s.countdown_seq += 1;
                         s.error.clear();
                         s.goto_enter_roll();
@@ -751,7 +751,9 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 /// Shared hardware-keyboard logic for `El::on_key` (focused) and
 /// `AppSpec::on_key` (nothing focused). Returns true when the key was consumed.
 /// Enter triggers the current step's primary action; Escape deletes a char on
-/// enter-roll, cancels home from camera, and retakes from preview.
+/// enter-roll, cancels home from camera, and follows the preview secondary
+/// button (retake when clean, cancel home when failed) so Cancel stays
+/// keyboard-reachable.
 fn hardware_key(s: &mut State, key: &rune::KeyEvent) -> bool {
     match &key.key {
         Key::Escape => match s.step {
@@ -766,7 +768,13 @@ fn hardware_key(s: &mut State, key: &rune::KeyEvent) -> bool {
                 true
             }
             Step::Preview => {
-                retake_to_camera(s);
+                if s.error.is_empty() {
+                    retake_to_camera(s);
+                } else {
+                    s.countdown_seq += 1;
+                    s.error.clear();
+                    s.goto_enter_roll();
+                }
                 true
             }
             _ => false,
@@ -1143,5 +1151,22 @@ mod tests {
         ));
         assert_eq!(st.step, Step::Camera);
         assert_eq!(st.roll, "A1");
+    }
+
+    #[test]
+    fn failed_preview_esc_cancels() {
+        // Error on preview: Escape follows the secondary button (Cancel)
+        // home instead of retaking, so Cancel stays keyboard-reachable
+        // while Enter retakes.
+        let mut st = State::new("http://localhost:5003".into());
+        st.step = Step::Preview;
+        st.roll = "A1".into();
+        st.error = "Face not recognised".into();
+        assert!(hardware_key(
+            &mut st,
+            &rune::KeyEvent { key: rune::Key::Escape, mods: Default::default() }
+        ));
+        assert_eq!(st.step, Step::EnterRoll);
+        assert!(st.error.is_empty());
     }
 }

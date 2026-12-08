@@ -3,8 +3,10 @@
 // Responsive: every size derives from the window size, so small kiosk
 // screens and large displays both render proportionally with no clipping.
 // Physical keys: Backspace/Escape = delete char on enter-roll, Escape =
-// Cancel home from camera / Retake from preview,
-// Enter = Verify/Capture/Submit per step.
+// Cancel home from camera, Enter = Verify/Capture/Submit per step.
+// On preview Enter/Escape follow the buttons shown: clean preview
+// Enter submits and Escape retakes; failed preview Enter retakes and
+// Escape cancels home (Cancel is keyboard-reachable).
 // The on-screen keypad can be hidden for machines with a real keyboard.
 import { VerticalBox, HorizontalBox } from "std-widgets.slint";
 
@@ -212,10 +214,11 @@ component ActionRow inherits VerticalBox {
     }
 }
 
-// Single photo-step template: title, shared photo frame, one middle slot
-// (countdown 0..10, else the note text), shared action row. Camera and
-// preview (clean + failed) are instances with different text — one layout,
-// no drift. Workflow steps stay distinct; the UI template is shared.
+// Single photo-step template: title, shared photo frame, one fixed-height
+// middle slot (countdown 0..10, else empty so the canvas never moves),
+// shared action row. Camera and preview (clean + failed) are instances
+// with different text — one layout, no drift. Workflow steps stay
+// distinct; the UI template is shared.
 component PhotoStep inherits VerticalBox {
     in property <string> title;
     in property <image> photo;
@@ -229,7 +232,6 @@ component PhotoStep inherits VerticalBox {
     in property <length> font-tiny;
     in property <int> countdown;
     in property <string> countdown-label;
-    in property <string> note-text;
     in property <string> primary-label;
     in property <string> secondary-label;
     in property <length> box-h;
@@ -344,10 +346,12 @@ export component AppWindow inherits Window {
         key-pressed(event) => {
             if (event.text == Key.Escape) {
                 // Backspace key or Escape deletes a char on enter-roll;
-                // Escape cancels home from camera and retakes from preview.
+                // Escape cancels home from camera; on preview it follows
+                // the secondary button (retake when clean, cancel when
+                // failed) so Cancel stays keyboard-reachable.
                 if (step == "enter-roll") { root.delete-pressed(); accept }
                 else if (step == "camera") { root.cancel(); accept }
-                else if (step == "preview") { root.retake(); accept }
+                else if (step == "preview") { if (error-text.is-empty) { root.retake(); } else { root.cancel(); } accept }
                 else { reject }
             } else if (event.text == "\n") {
                 // Enter triggers the primary action of the current step.
@@ -561,8 +565,7 @@ export component AppWindow inherits Window {
                     font-small: fs-small;
                     font-tiny: fs-tiny;
                     countdown: countdown;
-                    countdown-label: "Auto capture in";
-                    note-text: "";
+                    countdown-label: "Auto cancel in";
                     primary-label: "Capture photo (Enter)";
                     secondary-label: "Cancel (Esc)";
                     box-h: btn-h;
@@ -586,10 +589,9 @@ export component AppWindow inherits Window {
                     font-small: fs-small;
                     font-tiny: fs-tiny;
                     countdown: countdown;
-                    countdown-label: error-text == "" ? "Auto submit in" : "Auto cancel in";
-                    note-text: "";
+                    countdown-label: "Auto cancel in";
                     primary-label: error-text == "" ? "Submit (Enter)" : "Retake (Enter)";
-                    secondary-label: error-text == "" ? "Retake (Esc)" : "Cancel";
+                    secondary-label: error-text == "" ? "Retake (Esc)" : "Cancel (Esc)";
                     box-h: btn-h;
                     primary => {
                         if (error-text == "") {
