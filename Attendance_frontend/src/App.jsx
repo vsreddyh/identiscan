@@ -352,7 +352,7 @@ const App = () => {
           )}
           <div className="button-container">
             <button onClick={capturePhoto} className="capture-button">
-              Capture Photo (Enter)
+              Capture photo (Enter)
             </button>
             <button onClick={cancelToEnterRoll} className="cancel-button">
               Cancel (Esc)
