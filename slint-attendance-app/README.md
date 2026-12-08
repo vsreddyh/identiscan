@@ -4,9 +4,11 @@ Native Slint 1.19 port of the Electron attendance kiosk
 (`Attendance_frontend/src/App.jsx`). Same flow, no Chromium:
 
 enter-roll (toggleable on-screen keypad + physical keyboard: Backspace/Escape deletes, Enter verifies) → `GET /admin/checkRoll` →
-camera (10 s auto-cancel, Enter captures, Escape cancels home) → V4L2 capture → preview
-(10 s auto-cancel, Enter submits, Escape retakes with the roll kept) → `POST /admin/compare` (multipart `rollNumber` +
+camera (10 s auto-cancel; Enter captures, Escape cancels home) → V4L2 capture → preview
+(10 s auto-cancel; Enter submits, Escape retakes with the roll kept) → `POST /admin/compare` (multipart `rollNumber` +
 `photo` capture.jpg) → success (3 s auto-reset).
+Retake and failed-submit paths rearm a 30 s background auto-cancel (slot hidden until 10 s);
+every countdown in the app means auto-cancel home — nothing auto-captures or auto-submits.
 
 ## Layout
 
@@ -42,7 +44,7 @@ Display notes (bare Xvfb has no window manager):
 ## Tests
 
 ```sh
-cd slint-attendance-app && cargo test --release  # 9 unit tests (headless testing backend)
+cd slint-attendance-app && cargo test --release  # 11 unit tests (headless testing backend)
 ```
 
 Unit tests use `i-slint-backend-testing::init_no_event_loop` — one
@@ -76,5 +78,7 @@ accepted). Always uses the real capture path.
 
 - Every size derives from the window size, so small touchscreens and large displays scale proportionally (key pitch reserves a few px of slack so rows never overflow their area).
 - The on-screen keypad can be hidden (Show/Hide keyboard) for machines with a real keyboard; physical keys always work.
-- Physical keys: Backspace or Escape deletes a char on enter-roll, Escape cancels home from camera and retakes from preview (roll kept), Enter triggers the primary action of the step (Verify / Capture / Submit).
-- Offscreen screenshots: `(cd slint-attendance-app && cargo run --offline --example shots)` renders the kiosk screens to /tmp/opencode/slint-*.png (enter-roll ± keypad, camera, preview, success; SHOT_W/SHOT_H/SHOT_TAG override size and filename infix). /tmp/opencode/user-blurred.jpg is used as the stand-in photo when present, otherwise an inline test pattern (never commit real faces).
+- Physical keys follow the buttons shown: Backspace or Escape deletes a char on enter-roll, Escape cancels home from camera, clean preview Enter submits / Escape retakes, failed preview Enter retakes / Escape cancels home.
+- Failed submit arms a 30 s background auto-cancel: the failure text moves into the title, the middle slot stays empty down to 10 s (same footprint, so nothing jumps), then `Auto cancel in N` takes it; Retake / Cancel throughout. Retake loopbacks clean to Step 2 with a 30 s background (empty slot until 10 s); fresh verify/capture steps use the visible 10 s timer.
+- Offscreen screenshots: `(cd slint-attendance-app && cargo run --offline --example shots)` renders the kiosk screens to /tmp/opencode/slint-*.png (enter-roll ± keypad, camera, preview, success, failed roll, failed face title + countdown; SHOT_W/SHOT_H/SHOT_TAG override size and filename infix). /tmp/opencode/user-blurred.jpg is used as the stand-in photo when present, otherwise an inline test pattern (never commit real faces).
+- Parity note: the Rune (`rune-attendance-app`) and web (`Attendance_frontend`) kiosks share the failed-preview buttons and Enter/Esc mapping, but keep their own timers — 10 s retake countdown and a failed screen that waits for the operator. Only the Slint kiosk runs the 30 s background timers with auto-cancel home.

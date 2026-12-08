@@ -5,6 +5,8 @@
 //! camera (10 s auto-cancel) -> capture (V4L2) -> preview
 //! (10 s auto-cancel) -> POST /admin/compare (multipart roll + JPEG) ->
 //! success (3 s auto-reset).
+//! Retake and failed-submit paths rearm a 30 s background auto-cancel
+//! (slot hidden until 10 s); every countdown means auto-cancel home.
 //!
 //! Run (from the crate dir): `cd slint-attendance-app && IDENTISCAN_SERVER=http://localhost:5003 cargo run --release`
 
@@ -227,13 +229,16 @@ fn retake_to_camera(state: &Shared) {
         s.preview_pixels = None;
         s.preview_label.clear();
         s.busy.clear();
+        // Retake loopback is clean: no error carried into Step 2.
+        // The failure note lives only on the failed screen itself
+        // (30→10s); the camera restarts with an empty slot until 10s.
         s.error.clear();
         if let Some(ui) = s.ui.upgrade() {
             ui.set_preview_image(Image::default());
         }
         sync_ui(&s);
     }
-    start_countdown(state, 10);
+    start_countdown(state, 30);
     start_live_preview(state);
 }
 
@@ -617,9 +622,9 @@ fn submit_attendance(state: &Shared) {
         let (server, roll, jpeg) = req;
         let res = post_compare(&server, &roll, &jpeg);
         let _ = slint::invoke_from_event_loop(move || {
-            let mut s = st.lock().unwrap();
             match res {
                 Ok(msg) => {
+                    let mut s = st.lock().unwrap();
                     s.busy.clear();
                     s.error.clear();
                     s.step = Step::Success;
@@ -646,8 +651,18 @@ fn submit_attendance(state: &Shared) {
                     });
                 }
                 Err(e) => {
-                    fail(&mut s, e);
-                    sync_ui(&s);
+                    {
+                        let mut s = st.lock().unwrap();
+                        fail(&mut s, e);
+                        sync_ui(&s);
+                    }
+                    // Failed submit arms a 30 s background timer instead of
+                    // going dead: the failure text moves into the preview
+                    // title, the fixed slot stays empty down to 10 s, then
+                    // the countdown itself surfaces. Retake / Cancel stay
+                    // keyboard-reachable (Enter retakes, Escape cancels)
+                    // throughout.
+                    start_countdown(&st, 30);
                 }
             }
         });
@@ -927,15 +942,65 @@ mod tests {
         }
 
         #[test]
-        fn retake_returns_to_camera_with_roll() {
-            // Preview Retake must restart the camera flow, not go home:
-            // roll and step say Camera, rejected jpeg is dropped.
+        fn failed_preview_enter_retakes() {
+            // Error on preview (e.g. face not recognised): Enter retakes
+            // instead of resubmitting the known-bad frame.
             let (ui, state) = setup();
             {
                 let mut s = state.lock().unwrap();
                 s.step = Step::Preview;
                 s.roll = "24CS001".into();
                 s.jpeg = Some(vec![1, 2, 3]);
+                s.error = "Face not recognised".into();
+                sync_ui(&s);
+            }
+            key(&ui, "\n");
+            assert_eq!(state.lock().unwrap().step, Step::Camera);
+            // Defuse the timer threads the retake started (headless has no
+            // event loop, so stop them explicitly like the retake test).
+            {
+                let mut s = state.lock().unwrap();
+                s.countdown_seq += 1;
+                s.live_seq += 1;
+                s.countdown = None;
+                sync_ui(&s);
+            }
+        }
+
+        #[test]
+        fn failed_preview_esc_cancels() {
+            // Error on preview: Escape follows the secondary button
+            // (Cancel) home instead of retaking, so Cancel stays
+            // keyboard-reachable while Enter retakes.
+            let (ui, state) = setup();
+            {
+                let mut s = state.lock().unwrap();
+                s.step = Step::Preview;
+                s.roll = "24CS001".into();
+                s.jpeg = Some(vec![1, 2, 3]);
+                s.error = "Face not recognised".into();
+                sync_ui(&s);
+            }
+            key(&ui, "\u{1b}"); // what winit Escape maps to
+            {
+                let s = state.lock().unwrap();
+                assert_eq!(s.step, Step::EnterRoll);
+                assert!(s.error.is_empty());
+            }
+        }
+
+        #[test]
+        fn retake_returns_to_camera_with_roll() {
+            // Preview Retake must restart the camera flow, not go home:
+            // roll and step say Camera, rejected jpeg is dropped, and the
+            // loopback is clean — no error carried into Step 2.
+            let (ui, state) = setup();
+            {
+                let mut s = state.lock().unwrap();
+                s.step = Step::Preview;
+                s.roll = "24CS001".into();
+                s.jpeg = Some(vec![1, 2, 3]);
+                s.error = "Face not recognised".into();
                 sync_ui(&s);
             }
             ui.invoke_retake();
@@ -944,6 +1009,7 @@ mod tests {
                 assert_eq!(s.step, Step::Camera);
                 assert_eq!(s.roll, "24CS001");
                 assert!(s.jpeg.is_none());
+                assert!(s.error.is_empty());
             }
             // Defuse the countdown/live threads the retake started:
             // headless has no event loop, so stop them explicitly.

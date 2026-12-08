@@ -5,9 +5,10 @@
 //! `(cd slint-attendance-app && cargo run --offline --example shots)`
 //! (--offline needs the locked deps already fetched; drop it on a
 //! networked machine).
-//! Output (5 PNGs): /tmp/opencode/slint-enter-roll.png,
+//! Output (8 PNGs): /tmp/opencode/slint-enter-roll.png,
 //! slint-enter-roll-nokeypad.png, slint-camera.png, slint-preview.png,
-//! slint-success.png. SHOT_W/SHOT_H resize, SHOT_TAG adds an infix
+//! slint-success.png, slint-failed-face.png, slint-failed.png,
+//! slint-failed-countdown.png. SHOT_W/SHOT_H resize, SHOT_TAG adds an infix
 //! (e.g. SHOT_TAG=-dark). /tmp/opencode/user-blurred.jpg is used as the
 //! stand-in photo when present, otherwise an inline test pattern.
 
@@ -129,7 +130,7 @@ fn main() -> Result<(), slint::PlatformError> {
     // 3. preview step with a real frame.
     ui.set_step(SharedString::from("preview"));
     ui.set_preview_image(load_preview_jpeg("/tmp/opencode/user-blurred.jpg"));
-    ui.set_preview_label(SharedString::from("Review the frame, then submit"));
+    ui.set_preview_label(SharedString::from("")); // title carries the instruction; real captures show dimensions
     ui.set_countdown(9);
     shoot(&msw, &ui, &out("preview"));
 
@@ -138,6 +139,30 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_success_text(SharedString::from("Attendance marked successfully!"));
     ui.set_preview_image(slint::Image::default());
     shoot(&msw, &ui, &out("success"));
+
+    // 5. face not recognised (inline error on the preview step).
+    ui.set_step(SharedString::from("preview"));
+    ui.set_preview_image(load_preview_jpeg("/tmp/opencode/user-blurred.jpg"));
+    ui.set_preview_label(SharedString::from("")); // title carries the instruction; real captures show dimensions
+ui.set_countdown(30); // failed submit arms 30 s background; title shows the failure, slot stays empty down to 10 s
+    ui.set_error_text(SharedString::from("Face not recognised — try again"));
+    shoot(&msw, &ui, &out("failed-face"));
+    ui.set_error_text(SharedString::from(""));
+
+    // 6. roll not recognised (error banner on enter-roll).
+    ui.set_step(SharedString::from("enter-roll"));
+    ui.set_show_keypad(true);
+    ui.set_error_text(SharedString::from("Verification failed — roll number not recognised"));
+    shoot(&msw, &ui, &out("failed"));
+
+    // 7. match failed, foregrounded phase (6.2): same failed screen, the
+    // note is gone and the countdown owns the slot — Retake / Cancel stay.
+    ui.set_step(SharedString::from("preview"));
+    ui.set_preview_image(load_preview_jpeg("/tmp/opencode/user-blurred.jpg"));
+    ui.set_preview_label(SharedString::from(""));
+    ui.set_countdown(7);
+    ui.set_error_text(SharedString::from("Face not recognised — try again"));
+    shoot(&msw, &ui, &out("failed-countdown"));
 
     Ok(())
 }

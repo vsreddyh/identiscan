@@ -1,198 +1,365 @@
-/* General styles */
-.keyboard-container {
-  background-color: rgb(249, 250, 251);
-  border-radius: 0.5rem;
-  padding: 0.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+/* Identiscan kiosk — matches the Slint reference screenshots.
+   Light theme: navy brand header, white cards, indigo primary. */
+
+body {
+  margin: 0;
+}
+
+#root {
+  width: 100%;
+}
+
+.main-container {
   width: 100%;
   max-width: 500px;
+  min-height: 100vh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  background-color: #f1f5f9;
+  overflow: hidden;
+}
+
+/* Brand header (full-bleed navy). */
+.brand-header {
+  background-color: #0f172a;
+  height: 80px;
+  display: flex;
+  align-items: center;
+}
+
+.brand-row {
+  width: 100%;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.brand-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.2;
+}
+
+.brand-subtitle {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.step-tracker {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.step-dot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #475569;
+}
+
+.dot-on {
+  background-color: #a5b4fc;
+}
+
+.dot-current {
+  border: 2px solid #ffffff;
+}
+
+.dot-label {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.dot-label-current {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  gap: 12px;
+}
+
+/* Error banner (enter-roll / camera only; preview reports in the title). */
+.error-banner {
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.error-badge {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 50%;
+  background-color: #dc2626;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.error-text {
+  color: #991b1b;
+  font-size: 14px;
+}
+
+/* Roll display. */
+.roll-display {
+  height: 60px;
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.roll-empty {
+  color: #94a3b8;
+}
+
+.server-text {
+  font-size: 11px;
+  color: #94a3b8;
+  text-align: center;
+}
+
+/* Keypad. */
+.keyboard-container {
+  background-color: transparent;
+  border-radius: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
   margin: 0 auto;
 }
 
 .keyboard-row {
   display: flex;
   justify-content: center;
-  gap: 0.25rem;
+  gap: 6px;
 }
 
 .key-button {
   background-color: white;
-  border: 1px solid rgb(229, 231, 235);
-  border-radius: 0.25rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.875rem;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1e293b;
   cursor: pointer;
 }
 
-.delete-button-container {
-  display: flex;
-  justify-content: center;
-  margin-top: 0.5rem;
-}
-
-.delete-button {
-  min-width: 5rem;
-  padding: 0 1rem;
-  height: 2.5rem;
-  background-color: rgb(254, 226, 226);
-  border: 1px solid rgb(229, 231, 235);
-  border-radius: 0.25rem;
-  font-size: 0.875rem;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-/* On-screen keypad toggle (neutral action, not destructive) */
-.toggle-button {
-  min-width: 5rem;
-  padding: 0 1rem;
-  height: 2.5rem;
-  background-color: rgb(243, 244, 246);
-  border: 1px solid rgb(209, 213, 219);
-  border-radius: 0.25rem;
-  font-size: 0.875rem;
-  cursor: pointer;
-  white-space: nowrap;
-  color: rgb(55, 65, 81);
-}
-
-.toggle-button:hover {
-  background-color: rgb(229, 231, 235);
-}
-
-/* Main container styles */
-.main-container {
+/* Buttons: primary indigo stacked full-width, ghost secondary. */
+.primary-button {
   width: 100%;
-  max-width: 500px;
-  height: 100vh;
-  margin: 0 auto;
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  overflow: hidden;
-}
-
-.title {
-  font-size: 1.5rem;
-  font-weight: bold;
-  text-align: center;
-  margin-bottom: 1rem;
-}
-
-.error-message {
-  background-color: rgb(254, 226, 226);
-  color: rgb(185, 28, 28);
-  padding: 0.5rem;
-  border-radius: 0.25rem;
-  margin-bottom: 1rem;
-}
-
-.input-container {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-bottom: 1rem;
-}
-
-.input-label {
-  font-size: 0.875rem;
-  font-weight: 500;
-  margin-bottom: 0.5rem;
-}
-
-.roll-number-input {
-  width: 90%;
-  padding: 0.5rem;
-  text-align: center;
-  font-size: 1.25rem;
-  letter-spacing: 0.05em;
-  border: 1px solid rgb(229, 231, 235);
-  border-radius: 0.25rem;
-}
-
-.verify-button {
-  width: 90%;
-  max-width: 500px;
-  padding: 0.75rem;
-  color: white;
-  border-radius: 0.25rem;
-  margin-top: 1rem;
-}
-
-.verify-button:enabled {
-  background-color: rgb(59, 130, 246);
+  height: 47px;
+  background-color: #4f46e5;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+  border: none;
+  border-radius: 12px;
   cursor: pointer;
 }
 
-.verify-button:disabled {
-  background-color: rgb(156, 163, 175);
+.primary-button:disabled {
+  background-color: #cbd5e1;
   cursor: not-allowed;
 }
 
-/* Camera view styles */
-.camera-container {
+.ghost-button {
   width: 100%;
+  height: 47px;
+  background-color: transparent;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
 }
 
-.camera-video {
-  width: 100%;
-  border-radius: 0.5rem;
-  margin-bottom: 1rem;
-}
-
-.button-container {
+.enter-actions {
   display: flex;
-  justify-content: center;
-  gap: 1rem;
+  gap: 12px;
 }
 
-.capture-button {
-  background-color: rgb(59, 130, 246);
-  color: white;
-  padding: 0.5rem 1rem;
-  border-radius: 0.25rem;
+.enter-actions .grow-1 {
+  flex: 1;
 }
 
-.cancel-button {
-  background-color: rgb(107, 114, 128);
-  color: white;
-  padding: 0.5rem 1rem;
-  border-radius: 0.25rem;
+.enter-actions .grow-2 {
+  flex: 2;
 }
 
-.countdown {
+/* Photo step: title top, buttons bottom, canvas centered via spacers. */
+.photo-step {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.step-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1e293b;
   text-align: center;
-  margin-top: 0.5rem;
 }
 
-/* Preview styles */
+.step-title-error {
+  font-size: 16px;
+  font-weight: 600;
+  color: #dc2626;
+  text-align: center;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.photo-card {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.photo-frame {
+  position: relative;
+  background-color: #0f172a;
+  border-radius: 8px;
+  height: 243px;
+  overflow: hidden;
+}
+
+.camera-video,
 .preview-image {
   width: 100%;
-  border-radius: 0.5rem;
-  margin-bottom: 1rem;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
 }
 
-.success-message {
-  background-color: rgb(220, 252, 231);
-  color: rgb(21, 128, 61);
-  padding: 1rem;
-  border-radius: 0.25rem;
+/* Corner framing marks. */
+.cm {
+  position: absolute;
+  background-color: #a5b4fc;
+  border-radius: 2px;
+}
+
+.cm-tl-h { left: 14px; top: 14px; width: 28px; height: 5px; }
+.cm-tl-v { left: 14px; top: 14px; width: 5px; height: 28px; }
+.cm-tr-h { right: 14px; top: 14px; width: 28px; height: 5px; }
+.cm-tr-v { right: 14px; top: 14px; width: 5px; height: 28px; }
+.cm-bl-h { left: 14px; bottom: 14px; width: 28px; height: 5px; }
+.cm-bl-v { left: 14px; bottom: 14px; width: 5px; height: 28px; }
+.cm-br-h { right: 14px; bottom: 14px; width: 28px; height: 5px; }
+.cm-br-v { right: 14px; bottom: 14px; width: 5px; height: 28px; }
+
+.photo-caption {
+  font-size: 11px;
+  color: #64748b;
   text-align: center;
 }
 
-.countdown-message {
-  background-color: rgb(254, 249, 195);
-  color: rgb(133, 77, 14);
-  padding: 0.5rem;
-  border-radius: 0.25rem;
-  margin-bottom: 1rem;
+/* Countdown slot: fixed height so the canvas never moves. */
+.slot {
+  height: 25px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.countdown-row {
+  display: flex;
+  gap: 4px;
+  align-items: baseline;
+}
+
+.cd-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #000000;
+}
+
+.cd-seconds {
+  font-size: 14px;
+  font-weight: 700;
+  color: #dc2626;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Success. */
+.success-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.success-badge {
+  width: 85px;
+  height: 85px;
+  border-radius: 50%;
+  background-color: #16a34a;
+  color: #ffffff;
+  font-size: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.success-title {
+  color: #15803d;
+  font-size: 20px;
+  font-weight: 700;
   text-align: center;
+}
+
+.success-sub {
+  font-size: 14px;
+  color: #94a3b8;
 }
 
 .hidden {
