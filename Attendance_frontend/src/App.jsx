@@ -153,13 +153,17 @@ const App = () => {
   }, [step, rollNumber, stream, capturedImage, errorMessage]);
 
   useEffect(() => {
-    if (errorMessage) {
+    // Failed preview keeps its error until the operator acts (Retake /
+    // Cancel) — same as the Rune kiosk. Clearing here would silently flip
+    // the failed screen back to Submit with no countdown, resubmitting a
+    // known-bad frame.
+    if (errorMessage && step !== "preview") {
       const timer = setTimeout(() => {
         setErrorMessage("");
       }, 30000);
       return () => clearTimeout(timer);
     }
-  }, [errorMessage]);
+  }, [errorMessage, step]);
 
   useEffect(() => {
     return () => {

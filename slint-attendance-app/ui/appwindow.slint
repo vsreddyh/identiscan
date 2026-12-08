@@ -428,9 +428,10 @@ export component AppWindow inherits Window {
                 spacing: 0px;
                 alignment: step == "success" ? center : stretch;
 
-                // No toast on preview: a failed submit reports inline in the
-                // countdown slot (the submit already defused that timer),
-                // which fits a small touchscreen better than a banner.
+                // No toast on preview: a failed submit reports in the title
+                // instead (red), leaving the fixed middle slot empty until
+                // the countdown surfaces — fits a small touchscreen
+                // better than a banner.
                 if !error-text.is-empty && step != "preview" : Rectangle {
                     background: #fef2f2;
                     border-radius: radius;

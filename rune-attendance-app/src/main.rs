@@ -737,7 +737,8 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
 
     // Physical keyboard: letters/digits append on enter-roll, Backspace (or
     // Escape) deletes there, Enter verifies; on camera Enter captures and
-    // Escape cancels home, on preview Enter submits and Escape retakes.
+    // Escape cancels home, on preview Enter/Escape follow the buttons
+    // shown (clean: submit/retake; failed: retake/cancel home).
     // NOTE: this needs a focused element
     // to fire. The kiosk must ALSO work with nothing focused (fresh boot,
     // touchscreen users), so the identical logic lives in AppSpec::on_key

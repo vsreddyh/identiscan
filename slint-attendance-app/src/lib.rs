@@ -5,6 +5,8 @@
 //! camera (10 s auto-cancel) -> capture (V4L2) -> preview
 //! (10 s auto-cancel) -> POST /admin/compare (multipart roll + JPEG) ->
 //! success (3 s auto-reset).
+//! Retake and failed-submit paths rearm a 30 s background auto-cancel
+//! (slot hidden until 10 s); every countdown means auto-cancel home.
 //!
 //! Run (from the crate dir): `cd slint-attendance-app && IDENTISCAN_SERVER=http://localhost:5003 cargo run --release`
 
