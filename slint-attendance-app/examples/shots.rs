@@ -5,9 +5,9 @@
 //! `(cd slint-attendance-app && cargo run --offline --example shots)`
 //! (--offline needs the locked deps already fetched; drop it on a
 //! networked machine).
-//! Output (6 PNGs): /tmp/opencode/slint-enter-roll.png,
+//! Output (7 PNGs): /tmp/opencode/slint-enter-roll.png,
 //! slint-enter-roll-nokeypad.png, slint-camera.png, slint-preview.png,
-//! slint-success.png, slint-failed.png. SHOT_W/SHOT_H resize, SHOT_TAG adds an infix
+//! slint-success.png, slint-failed-face.png, slint-failed.png. SHOT_W/SHOT_H resize, SHOT_TAG adds an infix
 //! (e.g. SHOT_TAG=-dark). /tmp/opencode/user-blurred.jpg is used as the
 //! stand-in photo when present, otherwise an inline test pattern.
 
@@ -139,7 +139,16 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_preview_image(slint::Image::default());
     shoot(&msw, &ui, &out("success"));
 
-    // 5. failed verification (error toast on enter-roll).
+    // 5. face not recognised (error toast on the preview step).
+    ui.set_step(SharedString::from("preview"));
+    ui.set_preview_image(load_preview_jpeg("/tmp/opencode/user-blurred.jpg"));
+    ui.set_preview_label(SharedString::from("Review the frame, then submit"));
+    ui.set_countdown(9);
+    ui.set_error_text(SharedString::from("Face not recognised — try again"));
+    shoot(&msw, &ui, &out("failed-face"));
+    ui.set_error_text(SharedString::from(""));
+
+    // 6. roll not recognised (error toast on enter-roll).
     ui.set_step(SharedString::from("enter-roll"));
     ui.set_show_keypad(true);
     ui.set_error_text(SharedString::from("Verification failed — roll number not recognised"));
