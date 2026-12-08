@@ -106,6 +106,112 @@ component StepDot inherits Rectangle {
     property <length> dot-d: max(8px, root-width * 0.02);
 }
 
+// Shared photo view: white card, dark fixed-height frame, contained photo,
+// corner-mark framing cue, optional caption. Used by every step that shows
+// a photo (camera live feed, preview still incl. failed) so the photo views
+// cannot drift apart again.
+component PhotoFrame inherits Rectangle {
+    in property <image> photo;
+    in property <bool> show-placeholder;
+    in property <string> placeholder;
+    in property <string> caption;
+    in property <length> frame-h;
+    in property <length> font-px;
+    in property <length> font-tiny;
+    border-radius: 16px;
+    background: #ffffff;
+    border-width: 1px;
+    border-color: #e2e8f0;
+    VerticalBox {
+        padding: 12px;
+        spacing: 8px;
+        Rectangle {
+            height: frame-h;
+            border-radius: 8px;
+            background: #0f172a;
+            clip: true;
+            if !show-placeholder : Image {
+                source: photo;
+                width: 100%;
+                height: 100%;
+                image-fit: contain;
+            }
+            if show-placeholder : Text {
+                text: placeholder;
+                font-size: font-px;
+                color: #94a3b8;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            Rectangle { x: 14px; y: 14px; width: 28px; height: 5px; border-radius: 2px; background: #a5b4fc; }
+            Rectangle { x: 14px; y: 14px; width: 5px; height: 28px; border-radius: 2px; background: #a5b4fc; }
+            Rectangle { x: parent.width - 42px; y: 14px; width: 28px; height: 5px; border-radius: 2px; background: #a5b4fc; }
+            Rectangle { x: parent.width - 19px; y: 14px; width: 5px; height: 28px; border-radius: 2px; background: #a5b4fc; }
+            Rectangle { x: 14px; y: parent.height - 19px; width: 28px; height: 5px; border-radius: 2px; background: #a5b4fc; }
+            Rectangle { x: 14px; y: parent.height - 42px; width: 5px; height: 28px; border-radius: 2px; background: #a5b4fc; }
+            Rectangle { x: parent.width - 42px; y: parent.height - 19px; width: 28px; height: 5px; border-radius: 2px; background: #a5b4fc; }
+            Rectangle { x: parent.width - 19px; y: parent.height - 42px; width: 5px; height: 28px; border-radius: 2px; background: #a5b4fc; }
+        }
+        if caption != "" : Text {
+            text: caption;
+            font-size: font-tiny;
+            color: #64748b;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+// Shared countdown row: centered black label + red seconds.
+component CountdownRow inherits HorizontalBox {
+    in property <string> label;
+    in property <int> seconds;
+    in property <length> font-px;
+    alignment: center;
+    spacing: 4px;
+    Text {
+        text: label;
+        font-size: font-px;
+        font-weight: 600;
+        color: #000000;
+        vertical-alignment: center;
+    }
+    Text {
+        text: seconds + " seconds";
+        font-size: font-px;
+        font-weight: 700;
+        color: #dc2626;
+        vertical-alignment: center;
+    }
+}
+
+// Shared two-button action row: the step's move on the left, the safe
+// exit on the right, stacked full-width. Used by camera (Capture/Cancel),
+// preview (Submit/Retake) and failed preview (Retake/Cancel) so every
+// kiosk screen hands the operator the same shape.
+component ActionRow inherits VerticalBox {
+    in property <string> primary-label;
+    in property <string> secondary-label;
+    in property <length> box-h;
+    in property <length> font-body;
+    in property <length> font-small;
+    in property <length> row-gap;
+    callback primary;
+    callback secondary;
+    spacing: row-gap;
+    PrimaryButton {
+        label: primary-label;
+        box-h: box-h;
+        font-px: font-body;
+        tapped => { root.primary(); }
+    }
+    GhostButton {
+        label: secondary-label;
+        box-h: box-h;
+        font-px: font-small;
+        tapped => { root.secondary(); }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "Identiscan";
     preferred-width: 500px;
@@ -121,6 +227,7 @@ export component AppWindow inherits Window {
     in-out property <string> server-text: "";
     in-out property <bool> show-keypad: true;
     in-out property <int> countdown: -1;
+    in-out property <string> retake-note: "";
     in-out property <image> preview-image;
     in-out property <image> live-image;
     in-out property <bool> live-active: false;
@@ -144,7 +251,6 @@ export component AppWindow inherits Window {
     property <length> badge-d: max(24px, root.width * 0.056);
     property <length> badge-big: max(64px, root.width * 0.17);
     property <length> view-h: max(180px, root.height * 0.32);
-    property <length> preview-h: max(160px, root.height * 0.26);
 
     callback key-typed(string);
     callback delete-pressed();
@@ -245,7 +351,10 @@ export component AppWindow inherits Window {
                 spacing: 0px;
                 alignment: step == "success" ? center : stretch;
 
-                if !error-text.is-empty : Rectangle {
+                // No toast on preview: a failed submit reports inline in the
+                // countdown slot (the submit already defused that timer),
+                // which fits a small touchscreen better than a banner.
+                if !error-text.is-empty && step != "preview" : Rectangle {
                     background: #fef2f2;
                     border-radius: radius;
                     border-width: 1px;
@@ -373,140 +482,107 @@ export component AppWindow inherits Window {
                         color: #1e293b;
                         horizontal-alignment: center;
                     }
-                    // Live viewfinder: the running camera feed fills the
-                    // card (corner marks stay as a framing cue). Until the
-                    // first frame arrives, a starting note is shown instead.
-                    Rectangle {
-                        height: view-h;
-                        border-radius: 16px;
-                        background: #0f172a;
-                        border-width: 1px;
-                        border-color: #334155;
-                        clip: true;
-                        if live-active : Image {
-                            source: live-image;
-                            width: 100%;
-                            height: 100%;
-                            image-fit: cover;
-                        }
-                        if !live-active : Text {
-                            text: "Starting camera…";
-                            font-size: fs-small;
-                            color: #94a3b8;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
-                        }
-                        // top-left
-                        Rectangle { x: 14px; y: 14px; width: 28px; height: 5px; border-radius: 2px; background: #a5b4fc; }
-                        Rectangle { x: 14px; y: 14px; width: 5px; height: 28px; border-radius: 2px; background: #a5b4fc; }
-                        // top-right
-                        Rectangle { x: parent.width - 42px; y: 14px; width: 28px; height: 5px; border-radius: 2px; background: #a5b4fc; }
-                        Rectangle { x: parent.width - 19px; y: 14px; width: 5px; height: 28px; border-radius: 2px; background: #a5b4fc; }
-                        // bottom-left
-                        Rectangle { x: 14px; y: parent.height - 19px; width: 28px; height: 5px; border-radius: 2px; background: #a5b4fc; }
-                        Rectangle { x: 14px; y: parent.height - 42px; width: 5px; height: 28px; border-radius: 2px; background: #a5b4fc; }
-                        // bottom-right
-                        Rectangle { x: parent.width - 42px; y: parent.height - 19px; width: 28px; height: 5px; border-radius: 2px; background: #a5b4fc; }
-                        Rectangle { x: parent.width - 19px; y: parent.height - 42px; width: 5px; height: 28px; border-radius: 2px; background: #a5b4fc; }
-                        // bottom-right
-                        Rectangle { x: parent.width - 42px; y: parent.height - 19px; width: 28px; height: 5px; border-radius: 2px; background: #a5b4fc; }
-                        Rectangle { x: parent.width - 19px; y: parent.height - 42px; width: 5px; height: 28px; border-radius: 2px; background: #a5b4fc; }
-                    }
-                    if countdown >= 0 : HorizontalBox {
-                        alignment: center;
-                        spacing: 4px;
-                        Text {
-                            text: "Auto-cancel in";
-                            font-size: fs-small;
-                            font-weight: 600;
-                            color: #000000;
-                        }
-                        Text {
-                            text: countdown + "s";
-                            font-size: fs-small;
-                            font-weight: 700;
-                            color: #dc2626;
-                        }
-                    }
-                    PrimaryButton {
-                        label: "Capture photo (Enter)";
-                        box-h: btn-h;
-                        font-px: fs-body;
-                        tapped => { root.capture(); }
-                    }
-                    GhostButton {
-                        label: "Cancel (Esc)";
-                        box-h: btn-h;
+                    // Live viewfinder, shared photo frame (see PhotoFrame).
+                    PhotoFrame {
+                        photo: live-image;
+                        show-placeholder: !live-active;
+                        placeholder: "Starting camera…";
+                        caption: "";
+                        frame-h: view-h;
                         font-px: fs-small;
-                        tapped => { root.cancel(); }
+                        font-tiny: fs-tiny;
+                    }
+                    // 30 s runs in the background; only the last 10 s surface.
+                    if countdown >= 0 && countdown <= 10 : CountdownRow {
+                        label: "Auto capture in";
+                        seconds: countdown;
+                        font-px: fs-small;
+                    }
+                    // Retake carries its failure note here while the 30 s
+                    // background timer runs down; the countdown takes over
+                    // from 10 s. Same slot, same footprint.
+                    if countdown > 10 && retake-note != "" : Text {
+                        text: retake-note;
+                        font-size: fs-small;
+                        font-weight: 600;
+                        color: #dc2626;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    ActionRow {
+                        primary-label: "Capture photo (Enter)";
+                        secondary-label: "Cancel (Esc)";
+                        box-h: btn-h;
+                        font-body: fs-body;
+                        font-small: fs-small;
+                        row-gap: gap;
+                        primary => { root.capture(); }
+                        secondary => { root.cancel(); }
                     }
                 }
 
                 if step == "preview" : VerticalBox {
                     spacing: gap;
-                    Rectangle {
-                        border-radius: 16px;
-                        background: #ffffff;
-                        border-width: 1px;
-                        border-color: #e2e8f0;
-                        VerticalBox {
-                            padding: 12px;
-                            spacing: 8px;
-                            Image {
-                                source: preview-image;
-                                image-fit: contain;
-                                min-height: preview-h;
-                            }
-                        }
-                    }
                     Text {
-                        text: preview-label;
-                        font-size: fs-small;
-                        color: #64748b;
+                        text: "Review the frame, then submit";
+                        font-size: fs-body;
+                        font-weight: 600;
+                        color: #1e293b;
                         horizontal-alignment: center;
                     }
-                    if countdown >= 0 : HorizontalBox {
-                        alignment: center;
-                        spacing: 4px;
-                        Text {
-                            text: "Auto-cancel in";
-                            font-size: fs-small;
-                            font-weight: 600;
-                            color: #000000;
-                        }
-                        Text {
-                            text: countdown + "s";
-                            font-size: fs-small;
-                            font-weight: 700;
-                            color: #dc2626;
-                        }
+                    // Captured still, shared photo frame (see PhotoFrame).
+                    // caption carries the live capture metadata, if any.
+                    PhotoFrame {
+                        photo: preview-image;
+                        show-placeholder: false;
+                        placeholder: "";
+                        caption: preview-label;
+                        frame-h: view-h;
+                        font-px: fs-small;
+                        font-tiny: fs-tiny;
+                    }
+                    // 30 s runs in the background; only the last 10 s surface.
+                    // Clean review auto-submits; a failed match auto-cancels
+                    // home instead — same row, different verb.
+                    if countdown >= 0 && countdown <= 10 : CountdownRow {
+                        label: error-text == "" ? "Auto submit in" : "Auto cancel in";
+                        seconds: countdown;
+                        font-px: fs-small;
+                    }
+                    // Failed submit: the 30 s background timer owns no pixels
+                    // until 10 s, so its slot carries the error instead of
+                    // a banner — same footprint, nothing covers the small
+                    // screen. At 10 s the countdown takes the slot back.
+                    if !error-text.is-empty && (countdown < 0 || countdown > 10) : Text {
+                        text: error-text;
+                        font-size: fs-small;
+                        font-weight: 600;
+                        color: #dc2626;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
                     }
                     // clean preview: submit the frame, or retake it.
                     // failed preview (error shown): no point resubmitting a
                     // known-bad frame — Retake it or Cancel home instead.
-                    if error-text.is-empty : PrimaryButton {
-                        label: "Submit (Enter)";
+                    if error-text.is-empty : ActionRow {
+                        primary-label: "Submit (Enter)";
+                        secondary-label: "Retake (Esc)";
                         box-h: btn-h;
-                        font-px: fs-body;
-                        tapped => { root.submit(); }
+                        font-body: fs-body;
+                        font-small: fs-small;
+                        row-gap: gap;
+                        primary => { root.submit(); }
+                        secondary => { root.retake(); }
                     }
-                    if error-text.is-empty : GhostButton {
-                        label: "Retake (Esc)";
+                    if !error-text.is-empty : ActionRow {
+                        primary-label: "Retake (Enter)";
+                        secondary-label: "Cancel";
                         box-h: btn-h;
-                        font-px: fs-small;
-                        tapped => { root.retake(); }
-                    }
-                    if !error-text.is-empty : PrimaryButton {
-                        label: "Retake (Enter)";
-                        box-h: btn-h;
-                        font-px: fs-body;
-                        tapped => { root.retake(); }
-                    }
-                    if !error-text.is-empty : GhostButton {
-                        label: "Cancel";
-                        box-h: btn-h;
-                        font-px: fs-small;
-                        tapped => { root.cancel(); }
+                        font-body: fs-body;
+                        font-small: fs-small;
+                        row-gap: gap;
+                        primary => { root.retake(); }
+                        secondary => { root.cancel(); }
                     }
                 }
 
