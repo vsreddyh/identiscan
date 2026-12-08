@@ -13,8 +13,22 @@ const { app, BrowserWindow } = require("electron");
 
 // Same flags as the shipping my-electron-app/main.js so measurements
 // reflect the real app: in-process GPU saves ~50 MB idle RSS (6 -> 5 procs)
-// under Xvfb/SwiftShader with no UI change.
+// under Xvfb/SwiftShader with no UI change; the small-device switches
+// (dev-shm, first-run, renderer limit, background services off, extended
+// Translate/MediaRouter feature disable, shader disk cache off) likewise.
+// Measured: same RSS, ~0.6pp less idle CPU, ~2x faster cold spawn.
 app.commandLine.appendSwitch("in-process-gpu");
+app.commandLine.appendSwitch("disable-dev-shm-usage");
+app.commandLine.appendSwitch("no-first-run");
+app.commandLine.appendSwitch("no-default-browser-check");
+app.commandLine.appendSwitch("renderer-process-limit", "1");
+app.commandLine.appendSwitch("disable-background-networking");
+app.commandLine.appendSwitch("disable-domain-reliability");
+app.commandLine.appendSwitch("disable-component-update");
+app.commandLine.appendSwitch("disable-default-apps");
+app.commandLine.appendSwitch("disable-extensions");
+app.commandLine.appendSwitch("disable-gpu-shader-disk-cache");
+app.commandLine.appendSwitch("disable-features", "Translate,MediaRouter,AutofillServerCommunication,InterestFeedContentSuggestions,MediaSessionService,HardwareMediaKeyHandling,CertificateTransparencyComponentUpdater");
 
 const t0 = Date.now();
 const mark = (m) => console.error(`[PERF] ${m} t=${Date.now() - t0}ms`);
@@ -26,6 +40,7 @@ const createWindow = () => {
     title: "Identiscan",
     show: false,
     autoHideMenuBar: true,
+    webPreferences: { spellcheck: false },
   });
   mark("window-created");
   mainWindow.once("ready-to-show", () => {

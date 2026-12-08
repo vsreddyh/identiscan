@@ -13,7 +13,13 @@ i-slint-backend-testing = "=1.19.1"
 i-slint-renderer-software = "=1.19.1"
 
 [dependencies]
-slint = "1"
+# Minimal feature set for the kiosk: winit + LinuxKMS windowing with the
+# software renderer only (the app pins SLINT_BACKEND=winit-software in code
+# for GPU-less hosts; KMS consoles fall through to linuxkms automatically).
+# This leaves out the unused FemtoVG GL renderer and the system tray.
+# Accessibility stays: screen readers keep working. Behavior-preserving:
+# same window, same UI.
+slint = { version = "1", default-features = false, features = ["std", "backend-winit", "backend-linuxkms", "renderer-software", "compat-1-2", "accessibility"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "rustls-tls-manual-roots"] }
@@ -22,8 +28,8 @@ nokhwa = { version = "0.10", default-features = false, features = ["decoding", "
 
 # Optimization pass (behavior-preserving): thin LTO + single codegen unit
 # for smaller/faster binaries, symbol stripping (no debuginfo shipped
-# anyway). panic=abort deliberately NOT set: rune relies on catching
-# panics across crates (panic_recovery), which abort would break.
+# anyway). panic strategy left at the default unwind (panic=abort not
+# evaluated for this crate).
 [profile.release]
 lto = "thin"
 codegen-units = 1

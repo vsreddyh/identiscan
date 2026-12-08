@@ -30,11 +30,13 @@ cargo build --release
 ```
 
 **`custom-protocol` is required.** `Cargo.toml` enables
-`tauri = { features = ["custom-protocol"] }`. Without it Tauri treats a
+`tauri = { version = "2", default-features = false, features = ["wry",
+"x11", "compression", "custom-protocol", "dynamic-acl", "dbus"] }`.
+Without `custom-protocol` Tauri treats a
 release binary as development mode (`tauri::is_dev()`), ignores
 `frontendDist`, and navigates to `devUrl` (`http://localhost:1420`) — a
-blank “connection refused” page. Keep the feature on for every release
-build.
+blank “connection refused” page. Keep the feature set as documented for
+every release build (`dbus` is OS theme detection, not notifications).
 
 ## Camera support
 

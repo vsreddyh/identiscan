@@ -10,7 +10,7 @@ name = "identiscan-rune"
 path = "src/main.rs"
 
 [dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "fd705e10b350c15dac226e8d6280807adc5d7636", default-features = true, features = ["tooling"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "fd705e10b350c15dac226e8d6280807adc5d7636", default-features = false, features = ["tooling", "x11", "png", "embedded-fonts", "accessibility", "dbus", "wayland-csd-title"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "multipart", "rustls-tls-manual-roots"] }

@@ -670,12 +670,20 @@ fn submit_attendance(state: &Shared) {
 }
 
 pub fn build_app() -> Result<(AppWindow, Shared), slint::PlatformError> {
-    // Default to the software renderer on GPU-less hosts: softbuffer
-    // instead of GL-on-CPU (llvmpipe) measured ~5x less idle RSS
-    // (140 -> 26 MB) and ~half the working CPU with identical timings.
-    // Respects an explicitly set SLINT_BACKEND (e.g. real-GPU machines).
+    // Default to the software renderer where a display server exists:
+    // softbuffer instead of GL-on-CPU (llvmpipe) measured ~5x less idle
+    // RSS (140 -> 26 MB) and ~half the working CPU with identical timings.
+    // Only the software renderer is compiled in (FemtoVG GL was removed
+    // for size), so naming another renderer falls back to software.
+    // The pin applies only when DISPLAY/WAYLAND_DISPLAY is present; on a
+    // bare KMS console SLINT_BACKEND stays unset so the backend selector
+    // falls through to the compiled-in linuxkms backend automatically.
     if std::env::var_os("SLINT_BACKEND").is_none() {
-        std::env::set_var("SLINT_BACKEND", "winit-software");
+        let has_display = std::env::var_os("WAYLAND_DISPLAY").is_some()
+            || std::env::var_os("DISPLAY").is_some();
+        if has_display {
+            std::env::set_var("SLINT_BACKEND", "winit-software");
+        }
     }
     let ui = AppWindow::new()?;
     let server = server_url();
