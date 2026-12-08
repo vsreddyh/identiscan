@@ -315,9 +315,12 @@ export component AppWindow inherits Window {
     property <length> fs-body: max(12px, root.width * 0.032);
     property <length> fs-small: max(11px, root.width * 0.028);
     property <length> fs-tiny: max(9px, root.width * 0.022);
-    // Key width leaves a few px of slack so content never overflows its
-    // area (fractional widths would otherwise trip the overflow path).
-    property <length> key-w: (root.width - pad * 2 - 9 * 6px - 4px) / 10;
+    // Key width budgets a full spacing per key plus breathing room, so the
+    // row minimum stays below the window width at every size. (The backend
+    // grows the window to satisfy its own minimum: with only ~4 px of slack
+    // the row minimum met the window width, and each growth raised
+    // root.width, which raised the minimum again — unbounded growth.)
+    property <length> key-w: (root.width - pad * 2 - 10 * 6px - 28px) / 10;
     property <length> key-h: max(40px, root.height * 0.062);
     property <length> btn-h: max(44px, root.height * 0.062);
     property <length> header-h: max(60px, root.height * 0.105);
