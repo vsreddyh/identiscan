@@ -5,9 +5,9 @@
 //! `(cd slint-attendance-app && cargo run --offline --example shots)`
 //! (--offline needs the locked deps already fetched; drop it on a
 //! networked machine).
-//! Output (5 PNGs): /tmp/opencode/slint-enter-roll.png,
+//! Output (6 PNGs): /tmp/opencode/slint-enter-roll.png,
 //! slint-enter-roll-nokeypad.png, slint-camera.png, slint-preview.png,
-//! slint-success.png. SHOT_W/SHOT_H resize, SHOT_TAG adds an infix
+//! slint-success.png, slint-failed.png. SHOT_W/SHOT_H resize, SHOT_TAG adds an infix
 //! (e.g. SHOT_TAG=-dark). /tmp/opencode/user-blurred.jpg is used as the
 //! stand-in photo when present, otherwise an inline test pattern.
 
@@ -138,6 +138,12 @@ fn main() -> Result<(), slint::PlatformError> {
     ui.set_success_text(SharedString::from("Attendance marked successfully!"));
     ui.set_preview_image(slint::Image::default());
     shoot(&msw, &ui, &out("success"));
+
+    // 5. failed verification (error toast on enter-roll).
+    ui.set_step(SharedString::from("enter-roll"));
+    ui.set_show_keypad(true);
+    ui.set_error_text(SharedString::from("Verification failed — roll number not recognised"));
+    shoot(&msw, &ui, &out("failed"));
 
     Ok(())
 }

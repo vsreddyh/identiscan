@@ -410,23 +410,26 @@ export component AppWindow inherits Window {
                         Rectangle { x: parent.width - 42px; y: parent.height - 19px; width: 28px; height: 5px; border-radius: 2px; background: #a5b4fc; }
                         Rectangle { x: parent.width - 19px; y: parent.height - 42px; width: 5px; height: 28px; border-radius: 2px; background: #a5b4fc; }
                     }
-                    if countdown >= 0 : Rectangle {
-                        height: pill-h;
-                        background: #fef9c3;
-                        border-radius: 999px;
-                        border-width: 1px;
-                        border-color: #fde68a;
-                        HorizontalBox {
-                            padding-left: 14px;
-                            padding-right: 14px;
-                            padding-top: 6px;
-                            padding-bottom: 6px;
-                            alignment: center;
-                            Text {
-                                text: "Auto-cancel in " + countdown + "s";
-                                font-size: fs-small;
-                                font-weight: 600;
-                                color: #854d0e;
+                    if countdown >= 0 : HorizontalBox {
+                        alignment: center;
+                        Rectangle {
+                            height: pill-h;
+                            background: #fef9c3;
+                            border-radius: 999px;
+                            border-width: 1px;
+                            border-color: #fde68a;
+                            HorizontalBox {
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                padding-top: 6px;
+                                padding-bottom: 6px;
+                                alignment: center;
+                                Text {
+                                    text: "Auto-cancel in " + countdown + "s";
+                                    font-size: fs-small;
+                                    font-weight: 600;
+                                    color: #854d0e;
+                                }
                             }
                         }
                     }
@@ -466,23 +469,26 @@ export component AppWindow inherits Window {
                         color: #64748b;
                         horizontal-alignment: center;
                     }
-                    if countdown >= 0 : Rectangle {
-                        height: pill-h;
-                        background: #fef9c3;
-                        border-radius: 999px;
-                        border-width: 1px;
-                        border-color: #fde68a;
-                        HorizontalBox {
-                            padding-left: 14px;
-                            padding-right: 14px;
-                            padding-top: 6px;
-                            padding-bottom: 6px;
-                            alignment: center;
-                            Text {
-                                text: "Auto-cancel in " + countdown + "s";
-                                font-size: fs-small;
-                                font-weight: 600;
-                                color: #854d0e;
+                    if countdown >= 0 : HorizontalBox {
+                        alignment: center;
+                        Rectangle {
+                            height: pill-h;
+                            background: #fef9c3;
+                            border-radius: 999px;
+                            border-width: 1px;
+                            border-color: #fde68a;
+                            HorizontalBox {
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                padding-top: 6px;
+                                padding-bottom: 6px;
+                                alignment: center;
+                                Text {
+                                    text: "Auto-cancel in " + countdown + "s";
+                                    font-size: fs-small;
+                                    font-weight: 600;
+                                    color: #854d0e;
+                                }
                             }
                         }
                     }
