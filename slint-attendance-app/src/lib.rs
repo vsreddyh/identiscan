@@ -673,7 +673,10 @@ pub fn build_app() -> Result<(AppWindow, Shared), slint::PlatformError> {
     // Default to the software renderer on GPU-less hosts: softbuffer
     // instead of GL-on-CPU (llvmpipe) measured ~5x less idle RSS
     // (140 -> 26 MB) and ~half the working CPU with identical timings.
-    // Respects an explicitly set SLINT_BACKEND (e.g. real-GPU machines).
+    // Only the software renderer is compiled in (FemtoVG GL was removed
+    // for size), so naming another renderer falls back to software;
+    // winit and linuxkms windowing are both compiled (KMS consoles fall
+    // through to linuxkms; an explicit SLINT_BACKEND is still honored).
     if std::env::var_os("SLINT_BACKEND").is_none() {
         std::env::set_var("SLINT_BACKEND", "winit-software");
     }
