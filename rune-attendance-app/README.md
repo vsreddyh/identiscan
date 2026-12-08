@@ -41,7 +41,10 @@ cargo run -- --tree /tmp/rune-tree.json --scene enter-roll
 cargo test
 ```
 
-Scenes: `enter-roll`, `camera`, `preview`, `success`.
+Scenes: `enter-roll`, `enter-roll-nokeypad`, `camera`, `preview`,
+`failed-face`, `success`. Add `--theme light` for the light reference shots
+(the Slint portfolio set); `/tmp/opencode/user-blurred.jpg` is used as the
+stand-in photo when present, otherwise a checkerboard.
 
 ## Performance test
 
