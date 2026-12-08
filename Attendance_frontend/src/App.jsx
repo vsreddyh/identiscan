@@ -23,7 +23,7 @@ const axios = {
 };
 import "./App.css";
 
-const VirtualKeyboard = ({ onKeyPress, onDelete }) => {
+const VirtualKeyboard = ({ onKeyPress }) => {
   const [keyWidth, setKeyWidth] = useState(32);
 
   useEffect(() => {
@@ -54,21 +54,94 @@ const VirtualKeyboard = ({ onKeyPress, onDelete }) => {
               key={key}
               onClick={() => onKeyPress(key)}
               className="key-button"
-              style={{ width: `${keyWidth}px`, height: `${keyWidth * 1.25}px` }}
+              style={{ width: `${keyWidth}px`, height: "47px" }}
             >
               {key}
             </button>
           ))}
         </div>
       ))}
-      <div className="delete-button-container">
-        <button onClick={onDelete} className="delete-button">
-          ⌫ Backspace
-        </button>
-      </div>
     </div>
   );
 };
+
+// Shared photo-step chrome matching the Slint kiosk screenshots.
+const StepDot = ({ label, reached, current }) => (
+  <span className="step-dot">
+    <span
+      className={`dot${reached ? " dot-on" : ""}${current ? " dot-current" : ""}`}
+    />
+    <span className={current ? "dot-label-current" : "dot-label"}>
+      {label}
+    </span>
+  </span>
+);
+
+const Header = ({ step }) => {
+  const current = (name) =>
+    (step === "enter-roll" && name === "Roll") ||
+    ((step === "camera" || step === "preview") && name === "Face") ||
+    (step === "success" && name === "Done");
+  const reached = (name) =>
+    name === "Roll" ||
+    ((name === "Face" || name === "Done") &&
+      (step === "camera" || step === "preview" || step === "success")) ||
+    (name === "Done" && step === "success");
+  return (
+    <header className="brand-header">
+      <div className="brand-row">
+        <div className="brand">
+          <div className="brand-title">Identiscan</div>
+          <div className="brand-subtitle">Face attendance kiosk</div>
+        </div>
+        <div className="step-tracker">
+          {["Roll", "Face", "Done"].map((name) => (
+            <StepDot
+              key={name}
+              label={name}
+              reached={reached(name)}
+              current={current(name)}
+            />
+          ))}
+        </div>
+      </div>
+    </header>
+  );
+};
+
+const Corners = () => (
+  <>
+    <span className="cm cm-tl-h" />
+    <span className="cm cm-tl-v" />
+    <span className="cm cm-tr-h" />
+    <span className="cm cm-tr-v" />
+    <span className="cm cm-bl-h" />
+    <span className="cm cm-bl-v" />
+    <span className="cm cm-br-h" />
+    <span className="cm cm-br-v" />
+  </>
+);
+
+const PhotoCard = ({ children, caption }) => (
+  <div className="photo-card">
+    <div className="photo-frame">
+      {children}
+      <Corners />
+    </div>
+    {caption ? <div className="photo-caption">{caption}</div> : null}
+  </div>
+);
+
+const CountdownSlot = ({ value }) => (
+  <div className="slot">
+    {value !== null && value !== undefined && (
+      <div className="countdown-row">
+        <span className="cd-label">Auto cancel in</span>
+        <span className="cd-seconds">{value} seconds</span>
+      </div>
+    )}
+  </div>
+);
 
 const App = () => {
   const [rollNumber, setRollNumber] = useState("");
@@ -321,106 +394,115 @@ const App = () => {
 
   return (
     <div className="main-container">
-      <h1 className="title">Identiscan</h1>
+      <Header step={step} />
 
-      {errorMessage && <div className="error-message">{errorMessage}</div>}
-      <div className="input-container">
-        <input
-          type="text"
-          value={rollNumber}
-          readOnly
-          placeholder="Enter your roll number"
-          className="roll-number-input"
-        />
+      <div className="content">
+        {errorMessage && step !== "preview" && (
+          <div className="error-banner">
+            <span className="error-badge">!</span>
+            <span className="error-text">{errorMessage}</span>
+          </div>
+        )}
+
+        {step === "enter-roll" && (
+          <>
+            <div className={`roll-display${rollNumber ? "" : " roll-empty"}`}>
+              {rollNumber || "Enter your roll number"}
+            </div>
+            <button
+              onClick={() => setShowKeypad((v) => !v)}
+              className="ghost-button"
+            >
+              {showKeypad ? "Hide on-screen keyboard" : "Show on-screen keyboard"}
+            </button>
+            {showKeypad && <VirtualKeyboard onKeyPress={handleKeyPress} />}
+            <div className="enter-actions">
+              <button onClick={handleDeleteKey} className="ghost-button grow-1">
+                ⌫ Backspace
+              </button>
+              <button
+                onClick={verifyRollNumber}
+                disabled={!rollNumber}
+                className="primary-button grow-2"
+              >
+                Verify
+              </button>
+            </div>
+            <div className="server-text">
+              Server: {import.meta.env.VITE_SERVER}
+            </div>
+          </>
+        )}
+
+        {step === "camera" && (
+          <div className="photo-step">
+            <div className="step-title">Look at the camera, then capture</div>
+            <div className="spacer" />
+            <PhotoCard>
+              <video ref={videoRef} autoPlay playsInline className="camera-video" />
+            </PhotoCard>
+            <CountdownSlot value={countdown} />
+            <div className="spacer" />
+            <div className="actions">
+              <button onClick={capturePhoto} className="primary-button">
+                Capture photo (Enter)
+              </button>
+              <button onClick={cancelToEnterRoll} className="ghost-button">
+                Cancel (Esc)
+              </button>
+            </div>
+          </div>
+        )}
+
+        {step === "preview" && capturedImage && (
+          <div className="photo-step">
+            <div className={errorMessage ? "step-title-error" : "step-title"}>
+              {errorMessage || "Review the frame, then submit"}
+            </div>
+            <div className="spacer" />
+            <PhotoCard>
+              <img
+                src={URL.createObjectURL(capturedImage)}
+                alt="Captured"
+                className="preview-image"
+              />
+            </PhotoCard>
+            <CountdownSlot value={countdown} />
+            <div className="spacer" />
+            <div className="actions">
+              {errorMessage ? (
+                <>
+                  <button onClick={retakeToCamera} className="primary-button">
+                    Retake (Enter)
+                  </button>
+                  <button onClick={cancelToEnterRoll} className="ghost-button">
+                    Cancel (Esc)
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button onClick={submitAttendance} className="primary-button">
+                    Submit (Enter)
+                  </button>
+                  <button onClick={retakeToCamera} className="ghost-button">
+                    Retake (Esc)
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        {step === "success" && (
+          <div className="success-wrap">
+            <div className="success-badge">✓</div>
+            <div className="success-title">
+              Attendance marked successfully!
+            </div>
+            <div className="success-sub">Returning to start…</div>
+          </div>
+        )}
       </div>
-
-      {step === "enter-roll" && (
-        <>
-          <button
-            onClick={() => setShowKeypad((v) => !v)}
-            className="toggle-button"
-            style={{ marginBottom: "0.5rem" }}
-          >
-            {showKeypad ? "Hide on-screen keyboard" : "Show on-screen keyboard"}
-          </button>
-          {showKeypad && (
-            <VirtualKeyboard
-              onKeyPress={handleKeyPress}
-              onDelete={handleDeleteKey}
-            />
-          )}
-          <button
-            onClick={verifyRollNumber}
-            disabled={!rollNumber}
-            className={`verify-button ${rollNumber ? "" : "verify-button-disabled"}`}
-          >
-            Verify
-          </button>
-        </>
-      )}
-
-      {step === "camera" && (
-        <div className="camera-container">
-          <video ref={videoRef} autoPlay playsInline className="camera-video" />
-          {countdown !== null && (
-            <div className="countdown-message">
-              Auto-cancel in {countdown}s
-            </div>
-          )}
-          <div className="button-container">
-            <button onClick={capturePhoto} className="capture-button">
-              Capture photo (Enter)
-            </button>
-            <button onClick={cancelToEnterRoll} className="cancel-button">
-              Cancel (Esc)
-            </button>
-          </div>
-        </div>
-      )}
-
-      {step === "preview" && capturedImage && (
-        <div className="preview-container">
-          <img
-            src={URL.createObjectURL(capturedImage)}
-            alt="Captured"
-            className="preview-image"
-            style={{ maxWidth: "100%", maxHeight: "60vh" }}
-          />
-          {countdown !== null && (
-            <div className="countdown-message">
-              Auto-cancel in {countdown}s
-            </div>
-          )}
-          <div className="button-container">
-            {errorMessage ? (
-              <>
-                <button onClick={retakeToCamera} className="submit-button">
-                  Retake (Enter)
-                </button>
-                <button onClick={cancelToEnterRoll} className="cancel-button">
-                  Cancel (Esc)
-                </button>
-              </>
-            ) : (
-              <>
-                <button onClick={submitAttendance} className="submit-button">
-                  Submit (Enter)
-                </button>
-                <button
-                  onClick={retakeToCamera}
-                  className="cancel-button"
-                >
-                  Retake (Esc)
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-
-      {step === "success" && (
-        <div className="success-message">Attendance marked successfully!</div>
-      )}
 
       <canvas ref={canvasRef} style={{ display: "none" }} />
     </div>

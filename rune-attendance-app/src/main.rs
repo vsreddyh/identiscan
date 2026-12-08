@@ -10,7 +10,7 @@
 
 #![forbid(unsafe_code)]
 
-use rune::tok::{self, type_};
+use rune::tok::{self};
 use rune::{App, AppHandle, AppSpec, Cx, El, Key, Latest, Pixels, Tx, col, el, row, text};
 use std::sync::Arc;
 use std::time::Duration;
@@ -528,18 +528,129 @@ const KEYS: &[&[&str]] = &[
     &["Z", "X", "C", "V", "B", "N", "M"],
 ];
 
-fn key_button(key: &str, dark: bool) -> El {
+fn brand(hex_code: &str) -> rune::Color {
+    rune::color::hex(hex_code).expect("bad brand hex")
+}
+
+fn ink(dark: bool, t: tok::Theme) -> rune::Color {
+    if dark { t.text } else { brand("#1e293b") }
+}
+
+fn faint(dark: bool, t: tok::Theme) -> rune::Color {
+    if dark { t.text_secondary } else { brand("#64748b") }
+}
+
+fn pale(dark: bool, t: tok::Theme) -> rune::Color {
+    if dark { t.text_secondary } else { brand("#94a3b8") }
+}
+
+fn step_dot(label: &str, reached: bool, current: bool) -> El {
+    let mut dot = el().size(8.0, 8.0).radius(4.0).fill(if reached {
+        brand("#a5b4fc")
+    } else {
+        brand("#475569")
+    });
+    if current {
+        dot = dot.border(2.0, rune::Color::WHITE);
+    }
+    let name = if current {
+        text(label.to_owned()).font(tok::TextStyle::new(11.0, 700.0)).color(rune::Color::WHITE)
+    } else {
+        text(label.to_owned()).font(tok::TextStyle::new(11.0, 400.0)).color(brand("#94a3b8"))
+    };
+    row().gap(6.0).center().child(dot).child(name)
+}
+
+fn header(step: Step) -> El {
+    let (roll_cur, face_cur, done_cur) = match step {
+        Step::EnterRoll => (true, false, false),
+        Step::Camera | Step::Preview => (false, true, false),
+        Step::Success => (false, false, true),
+    };
+    el().key("header").label("Identiscan header").w_full().h(80.0).fill(brand("#0f172a")).center()
+        .child(
+            row().w_full().px(20.0).justify_between()
+                .child(
+                    col()
+                        .child(text("Identiscan".to_owned()).font(tok::TextStyle::new(22.0, 700.0)).color(rune::Color::WHITE))
+                        .child(text("Face attendance kiosk".to_owned()).font(tok::TextStyle::new(11.0, 400.0)).color(brand("#94a3b8"))),
+                )
+                .child(
+                    row().gap(2.0)
+                        .child(step_dot("Roll", true, roll_cur))
+                        .child(step_dot("Face", face_cur || done_cur, face_cur))
+                        .child(step_dot("Done", done_cur, done_cur)),
+                ),
+        )
+}
+
+fn error_banner(msg: &str) -> El {
+    el().key("error").label(format!("Error {msg}")).w_full().max_w(500.0).radius(12.0).fill(brand("#fef2f2")).border(1.0, brand("#fecaca"))
+        .child(
+            row().px(12.0).py(12.0).gap(10.0)
+                .child(
+                    el().size(28.0, 28.0).radius(14.0).fill(brand("#dc2626")).center()
+                        .child(text("!".to_owned()).font(tok::TextStyle::new(15.0, 700.0)).color(rune::Color::WHITE)),
+                )
+                .child(text(msg.to_owned()).font(tok::TextStyle::new(14.0, 400.0)).color(brand("#991b1b"))),
+        )
+}
+
+fn corner_marks() -> Vec<El> {
+    let mark = brand("#a5b4fc");
+    vec![
+        el().pin(Some(14.0), Some(14.0), None, None).size(28.0, 5.0).radius(2.0).fill(mark),
+        el().pin(Some(14.0), Some(14.0), None, None).size(5.0, 28.0).radius(2.0).fill(mark),
+        el().pin(None, Some(14.0), Some(14.0), None).size(28.0, 5.0).radius(2.0).fill(mark),
+        el().pin(None, Some(14.0), Some(14.0), None).size(5.0, 28.0).radius(2.0).fill(mark),
+        el().pin(Some(14.0), Some(224.0), None, None).size(28.0, 5.0).radius(2.0).fill(mark),
+        el().pin(Some(14.0), Some(201.0), None, None).size(5.0, 28.0).radius(2.0).fill(mark),
+        el().pin(None, Some(224.0), Some(14.0), None).size(28.0, 5.0).radius(2.0).fill(mark),
+        el().pin(None, Some(201.0), Some(14.0), None).size(5.0, 28.0).radius(2.0).fill(mark),
+    ]
+}
+
+fn photo_frame(body: El) -> El {
+    let mut f = el().w_full().h(243.0).radius(8.0).fill(brand("#0f172a")).clip_rounded(8.0).child(body);
+    for m in corner_marks() {
+        f = f.child(m);
+    }
+    f
+}
+
+fn photo_card(frame: El, caption: &str, dark: bool, t: tok::Theme) -> El {
+    let mut c = col().w_full().max_w(500.0).radius(16.0).fill(rune::Color::WHITE).border(1.0, brand("#e2e8f0")).padding(12.0).gap(8.0).child(frame);
+    if !caption.is_empty() {
+        c = c.child(row().w_full().center().child(text(caption.to_owned()).font(tok::TextStyle::new(11.0, 400.0)).color(pale(dark, t))));
+    }
+    c
+}
+
+fn countdown_slot(countdown: Option<u32>, dark: bool, t: tok::Theme) -> El {
+    let mut s = el().w_full().h(25.0).center();
+    if let Some(c) = countdown {
+        let label = if dark { t.text } else { rune::Color::BLACK };
+        s = s.child(
+            row().key("countdown").label(format!("Auto-cancel in {c} seconds")).gap(4.0)
+                .child(text("Auto cancel in".to_owned()).font(tok::TextStyle::new(14.0, 600.0)).color(label))
+                .child(text(format!("{c} seconds")).font(tok::TextStyle::new(14.0, 700.0)).color(brand("#dc2626"))),
+        );
+    }
+    s
+}
+
+fn key_button(key: &str, dark: bool, t: tok::Theme) -> El {
     let k = key.to_owned();
-    let t = tok::theme(dark);
     el()
         .key(format!("key-{key}"))
         .label(format!("Key {key}"))
-        .h(50.0)
+        .h(47.0)
         .grow(1.0)
-        .radius(6.0)
-        .fill(t.card)
+        .radius(12.0)
+        .fill(rune::Color::WHITE)
+        .border(1.0, brand("#e2e8f0"))
         .center()
-        .child(text(key).font(type_::LABEL).color(t.text))
+        .child(text(key.to_owned()).font(tok::TextStyle::new(16.0, 600.0)).color(ink(dark, t)))
         .on_press(move |s: &mut State| {
             if s.step == Step::EnterRoll {
                 s.roll.push_str(&k);
@@ -553,187 +664,183 @@ fn action_button(
     key: &str,
     enabled: bool,
     fill: rune::Color,
-    grow: f32,
     dark: bool,
+    t: tok::Theme,
+    ghost: bool,
     on_press: impl Fn(&mut State) + 'static,
 ) -> El {
     let lbl = label.to_owned();
-    let t = tok::theme(dark);
-    // Primary (accent) buttons get white text; secondary card buttons get theme text
-    // so labels stay readable in both light and dark mode.
-    let fg = if enabled && fill == tok::accent(0, dark) {
-        rune::Color::WHITE
+    let (bg, fg, size, weight) = if ghost {
+        let fg = if dark { t.text } else { brand("#475569") };
+        (rune::Color::TRANSPARENT, fg, 14.0, 600.0)
     } else {
-        t.text
+        (fill, rune::Color::WHITE, 16.0, 700.0)
     };
     let mut b = el()
         .key(key)
         .label(lbl.clone())
-        .h(48.0)
-        .grow(grow)
-        .px(18.0)
-        .radius(8.0)
-        .fill(fill)
+        .w_full()
+        .h(47.0)
+        .radius(12.0)
+        .fill(bg)
         .center()
-        .child(text(lbl).font(type_::LABEL).color(fg));
+        .child(text(lbl).font(tok::TextStyle::new(size, weight)).color(fg));
+    if ghost {
+        b = b.border(1.0, if dark { t.card_border } else { brand("#cbd5e1") });
+    }
     if enabled {
         b = b.on_press(move |s: &mut State| on_press(s));
     }
     b
 }
 
+fn cancel_home(s: &mut State) {
+    s.countdown_seq += 1;
+    s.error.clear();
+    s.goto_enter_roll();
+}
+
 fn view(s: &State, cx: &mut Cx<State>) -> El {
     let dark = cx.system_dark();
     let t = tok::theme(dark);
-    let mut root = col()
-        .w_full()
-        .h_full()
-        .center()
-        .gap(12.0)
-        .padding(20.0)
-        .fill(t.bg)
-        .child(text("Identiscan").font(type_::TITLE).color(t.text));
+    let mut root = col().w_full().h_full().fill(t.bg);
+    root = root.child(header(s.step));
 
-    if !s.error.is_empty() {
-        root = root.child(
-            el().key("error").px(12.0).py(8.0).radius(6.0).fill(t.card).child(
-                text(s.error.clone()).font(type_::BODY).color(tok::accent(2, dark)),
-            ),
-        );
+    let mut content = col().w_full().grow(1.0).padding(20.0).gap(12.0);
+    if !s.error.is_empty() && s.step != Step::Preview {
+        content = content.child(error_banner(&s.error));
     }
     if !s.busy.is_empty() {
-        root = root.child(text(s.busy.clone()).font(type_::BODY).color(t.text_secondary));
+        content = content.child(row().w_full().center().child(text(s.busy.clone()).font(tok::TextStyle::new(14.0, 400.0)).color(faint(dark, t))));
     }
-
-    // Roll display (read-only, like the React `readOnly` input).
-    root = root.child(
-        el().key("roll-display").w_full().max_w(500.0).h(52.0).center().radius(6.0).fill(t.card)
-            .child(
-                text(if s.roll.is_empty() { "Enter your roll number".to_owned() } else { s.roll.clone() })
-                    .font(type_::TITLE)
-                    .color(if s.roll.is_empty() { t.text_secondary } else { t.text }),
-            ),
-    );
 
     match s.step {
         Step::EnterRoll => {
-            root = root.child(
-                row().key("toggle-row").w_full().max_w(500.0).gap(6.0).center()
-                    .child(action_button(
-                        if s.show_keypad { "Hide on-screen keyboard" } else { "Show on-screen keyboard" },
-                        "toggle-keyboard",
-                        true,
-                        t.card,
-                        1.0,
-                        dark,
-                        |s| s.show_keypad = !s.show_keypad,
-                    )),
+            content = content.child(
+                el().key("roll-display").label(if s.roll.is_empty() { "Enter your roll number".to_owned() } else { format!("Roll {}", s.roll) }).w_full().max_w(500.0).h(60.0).radius(12.0).fill(rune::Color::WHITE).border(1.0, brand("#e2e8f0")).center()
+                    .child(
+                        text(if s.roll.is_empty() { "Enter your roll number".to_owned() } else { s.roll.clone() })
+                            .font(tok::TextStyle::new(20.0, 700.0))
+                            .color(if s.roll.is_empty() { pale(dark, t) } else { ink(dark, t) }),
+                    ),
+            );
+            content = content.child(
+                action_button(
+                    if s.show_keypad { "Hide on-screen keyboard" } else { "Show on-screen keyboard" },
+                    "toggle-keyboard",
+                    true,
+                    rune::Color::TRANSPARENT,
+                    dark,
+                    t,
+                    true,
+                    |s| s.show_keypad = !s.show_keypad,
+                ),
             );
             if s.show_keypad {
                 let mut kb = col().key("keyboard").w_full().gap(6.0).center();
                 for (ri, row_keys) in KEYS.iter().enumerate() {
                     let mut r = row().key(format!("kb-row-{ri}")).gap(6.0).w_full().max_w(500.0).center();
                     for k in *row_keys {
-                        r = r.child(key_button(k, dark));
+                        r = r.child(key_button(k, dark, t));
                     }
                     kb = kb.child(r);
                 }
-                root = root.child(kb);
+                content = content.child(kb);
             }
             let can_verify = !s.roll.is_empty() && s.busy.is_empty();
-            root = root.child(
-                row().key("enter-actions").w_full().max_w(500.0).gap(6.0).center()
-                    .child(action_button("\u{232b} Backspace", "backspace", true, t.card, 1.0, dark, |s| {
+            content = content.child(
+                row().key("enter-actions").w_full().max_w(500.0).gap(12.0).center()
+                    .child(el().grow(1.0).child(action_button("⌫ Backspace", "backspace", true, rune::Color::TRANSPARENT, dark, t, true, |s| {
                         s.roll.pop();
-                    }))
-                    .child(action_button(
+                    })))
+                    .child(el().grow(2.0).child(action_button(
                         "Verify",
                         "verify",
                         can_verify,
-                        if can_verify { tok::accent(0, dark) } else { t.control_off },
-                        2.0,
+                        if can_verify { brand("#4f46e5") } else { t.control_off },
                         dark,
+                        t,
+                        false,
                         |s| verify_roll(s),
-                    )),
+                    ))),
             );
-            root = root.child(
-                text(format!("Server: {}", s.server)).font(type_::BODY).color(t.text_secondary),
+            content = content.child(
+                row().w_full().center().child(text(format!("Server: {}", s.server)).font(tok::TextStyle::new(11.0, 400.0)).color(pale(dark, t))),
             );
         }
         Step::Camera => {
-            let mut cam = col().key("camera").w_full().max_w(500.0).gap(10.0).center()
-                .child(text("Look at the camera, then capture").font(type_::BODY).color(t.text));
-            cam = cam.child(if s.live_active {
-                el().key("live-view").w_full().h(240.0).radius(10.0).pixels(&s.live)
+            let mut cam = col().grow(1.0).gap(12.0)
+                .child(row().w_full().center().child(text("Look at the camera, then capture".to_owned()).font(tok::TextStyle::new(16.0, 600.0)).color(ink(dark, t))));
+            cam = cam.child(el().grow(1.0));
+            let frame = if s.live_active {
+                photo_frame(el().key("live-view").w_full().h_full().pixels_fit(&s.live, rune::SurfaceFit::Fit))
             } else {
-                el().key("viewfinder").w_full().h(240.0).radius(10.0).fill(t.card).padding(12.0).center().child(
-                    text("Starting camera…").font(type_::LABEL).color(t.text_secondary),
-                )
-            });
-            root = root.child(cam);
-            if let Some(c) = s.countdown {
-                root = root.child(
-                    el().key("countdown").px(12.0).py(6.0).radius(6.0).fill(t.card).child(
-                        text(format!("Auto-cancel in {c}s")).font(type_::BODY).color(tok::accent(3, dark)),
-                    ),
-                );
-            }
-            root = root.child(
-                row().key("camera-actions").w_full().max_w(500.0).gap(12.0).center()
-                    .child(action_button("Capture photo (Enter)", "capture", s.busy.is_empty(), tok::accent(0, dark), 2.0, dark, |s| capture_photo(s)))
-                    .child(action_button("Cancel (Esc)", "cancel", true, t.control_off, 1.0, dark, |s| {
-                        s.countdown_seq += 1;
-                        s.error.clear();
-                        s.goto_enter_roll();
-                    })),
+                photo_frame(el().w_full().h_full().center().child(text("Starting camera…".to_owned()).font(tok::TextStyle::new(11.0, 400.0)).color(pale(dark, t))))
+            };
+            cam = cam.child(photo_card(frame, "", dark, t));
+            cam = cam.child(countdown_slot(s.countdown, dark, t));
+            cam = cam.child(el().grow(1.0));
+            cam = cam.child(
+                col().w_full().max_w(500.0).gap(12.0)
+                    .child(action_button("Capture photo (Enter)", "capture", s.busy.is_empty(), brand("#4f46e5"), dark, t, false, |s| capture_photo(s)))
+                    .child(action_button("Cancel (Esc)", "cancel", true, rune::Color::TRANSPARENT, dark, t, true, cancel_home)),
             );
+            content = content.child(cam);
         }
         Step::Preview => {
-            root = root.child(
-                col().key("preview").w_full().max_w(500.0).gap(10.0).center()
-                    .child(el().key("photo").w_full().h(240.0).radius(10.0).pixels(&s.preview))
-                    .child(text(s.preview_label.clone()).font(type_::BODY).color(t.text_secondary)),
-            );
-            if let Some(c) = s.countdown {
-                root = root.child(
-                    el().key("countdown").px(12.0).py(6.0).radius(6.0).fill(t.card).child(
-                        text(format!("Auto-cancel in {c}s")).font(type_::BODY).color(tok::accent(3, dark)),
-                    ),
-                );
-            }
-            // Clean preview: submit the frame, or retake it. Failed preview
-            // (error shown): no point resubmitting a known-bad frame —
-            // Retake it or Cancel home instead.
-            root = root.child(if s.error.is_empty() {
-                row().key("preview-actions").w_full().max_w(500.0).gap(12.0).center()
-                    .child(action_button("Submit (Enter)", "submit", s.busy.is_empty(), tok::accent(0, dark), 2.0, dark, |s| submit_attendance(s)))
-                    .child(action_button("Retake (Esc)", "retake", true, t.control_off, 1.0, dark, |s| {
+            let failed = !s.error.is_empty();
+            let mut pv = col().grow(1.0).gap(12.0)
+                .child(row().w_full().center().child(
+                    if failed {
+                        text(s.error.clone()).font(tok::TextStyle::new(16.0, 600.0)).color(brand("#dc2626"))
+                    } else {
+                        text("Review the frame, then submit".to_owned()).font(tok::TextStyle::new(16.0, 600.0)).color(ink(dark, t))
+                    },
+                ));
+            pv = pv.child(el().grow(1.0));
+            pv = pv.child(photo_card(
+                photo_frame(el().key("photo").w_full().h_full().pixels_fit(&s.preview, rune::SurfaceFit::Fit)),
+                &s.preview_label,
+                dark,
+                t,
+            ));
+            pv = pv.child(countdown_slot(s.countdown, dark, t));
+            pv = pv.child(el().grow(1.0));
+            pv = pv.child(if failed {
+                col().key("preview-actions").w_full().max_w(500.0).gap(12.0)
+                    .child(action_button("Retake (Enter)", "retake", s.busy.is_empty(), brand("#4f46e5"), dark, t, false, |s| retake_to_camera(s)))
+                    .child(action_button("Cancel (Esc)", "cancel", true, rune::Color::TRANSPARENT, dark, t, true, cancel_home))
+            } else {
+                col().key("preview-actions").w_full().max_w(500.0).gap(12.0)
+                    .child(action_button("Submit (Enter)", "submit", s.busy.is_empty(), brand("#4f46e5"), dark, t, false, |s| submit_attendance(s)))
+                    .child(action_button("Retake (Esc)", "retake", true, rune::Color::TRANSPARENT, dark, t, true, |s| {
                         retake_to_camera(s);
                     }))
-            } else {
-                row().key("preview-actions").w_full().max_w(500.0).gap(12.0).center()
-                    .child(action_button("Retake (Enter)", "retake", s.busy.is_empty(), tok::accent(0, dark), 2.0, dark, |s| retake_to_camera(s)))
-                    .child(action_button("Cancel (Esc)", "cancel", true, t.control_off, 1.0, dark, |s| {
-                        s.countdown_seq += 1;
-                        s.error.clear();
-                        s.goto_enter_roll();
-                    }))
             });
+            content = content.child(pv);
         }
         Step::Success => {
-            root = root.child(
-                el().key("success").px(16.0).py(12.0).radius(8.0).fill(t.card).child(
-                    text(if s.success_info.is_empty() {
-                        "Attendance marked successfully!".to_owned()
-                    } else {
-                        s.success_info.clone()
-                    })
-                    .font(type_::TITLE)
-                    .color(tok::accent(4, dark)),
-                ),
+            content = content.child(
+                col().grow(1.0).gap(12.0).center()
+                    .child(
+                        el().key("success").size(85.0, 85.0).radius(42.0).fill(brand("#16a34a")).center()
+                            .child(text("✓".to_owned()).font(tok::TextStyle::new(42.0, 700.0)).color(rune::Color::WHITE)),
+                    )
+                    .child(row().w_full().center().child(
+                        text(if s.success_info.is_empty() {
+                            "Attendance marked successfully!".to_owned()
+                        } else {
+                            s.success_info.clone()
+                        })
+                        .font(tok::TextStyle::new(20.0, 700.0))
+                        .color(brand("#15803d")),
+                    ))
+                    .child(row().w_full().center().child(text("Returning to start…".to_owned()).font(tok::TextStyle::new(14.0, 400.0)).color(pale(dark, t)))),
             );
         }
     }
+
+    root = root.child(content);
 
     // Physical keyboard: letters/digits append on enter-roll, Backspace (or
     // Escape) deletes there, Enter verifies; on camera Enter captures and
@@ -748,6 +855,7 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
         handle_hardware_key(s, key, tx)
     })
 }
+
 
 /// Shared hardware-keyboard logic for `El::on_key` (focused) and
 /// `AppSpec::on_key` (nothing focused). Returns true when the key was consumed.
@@ -836,37 +944,66 @@ fn init_state() -> State {
     State::new(server_url())
 }
 
+/// Stand-in photo for headless snapshots: the blurred operator still from
+/// /tmp/opencode/user-blurred.jpg when present, otherwise a checkerboard
+/// (never commit real faces).
+fn shot_rgba() -> (u32, u32, Vec<u8>) {
+    if let Ok(img) = image::open("/tmp/opencode/user-blurred.jpg") {
+        let img = img.into_rgba8();
+        return (img.width(), img.height(), img.into_raw());
+    }
+    let (w, h) = (320u32, 200u32);
+    let mut raw = vec![0u8; (w * h * 4) as usize];
+    for (i, px) in raw.chunks_exact_mut(4).enumerate() {
+        let x = (i as u32) % w;
+        let y = (i as u32) / w;
+        let checker = ((x / 32 + y / 32) % 2) == 0;
+        px.copy_from_slice(if checker { &[38, 99, 235, 255] } else { &[17, 24, 39, 255] });
+    }
+    (w, h, raw)
+}
+
 fn main() {
     let mut spec = AppSpec::new("Identiscan", (500.0, 760.0), init_state, view);
     spec.scenes = &[
         ("enter-roll", |s: &mut State| {
             s.step = Step::EnterRoll;
-            s.roll = "CS101".into();
+            s.roll = "24CS001".into();
+        }),
+        ("enter-roll-nokeypad", |s: &mut State| {
+            s.step = Step::EnterRoll;
+            s.roll = "24CS001".into();
+            s.show_keypad = false;
         }),
         ("camera", |s: &mut State| {
             s.step = Step::Camera;
-            s.roll = "CS101".into();
-            s.countdown = Some(10);
+            s.roll = "24CS001".into();
+            s.countdown = Some(7);
+            let (w, h, rgba) = shot_rgba();
+            s.live.set(w, h, rgba);
+            s.live_active = true;
         }),
         ("preview", |s: &mut State| {
             s.step = Step::Preview;
-            s.roll = "CS101".into();
-            // Headless-safe test pattern (no camera needed for snapshots).
-            let (w, h) = (320u32, 200u32);
-            let mut rgba = vec![0u8; (w * h * 4) as usize];
-            for (i, px) in rgba.chunks_exact_mut(4).enumerate() {
-                let x = (i as u32) % w;
-                let y = (i as u32) / w;
-                let checker = ((x / 32 + y / 32) % 2) == 0;
-                px.copy_from_slice(if checker { &[38, 99, 235, 255] } else { &[17, 24, 39, 255] });
-            }
+            s.roll = "24CS001".into();
+            s.countdown = Some(9);
+            let (w, h, rgba) = shot_rgba();
             s.preview.set(w, h, rgba);
-            s.preview_label = "Test frame".to_owned();
+            s.preview_label = String::new();
+            s.jpeg = Some(Arc::new(vec![1, 2, 3]));
+        }),
+        ("failed-face", |s: &mut State| {
+            s.step = Step::Preview;
+            s.roll = "24CS001".into();
+            s.error = "Face not recognised — try again".into();
+            let (w, h, rgba) = shot_rgba();
+            s.preview.set(w, h, rgba);
+            s.preview_label = String::new();
             s.jpeg = Some(Arc::new(vec![1, 2, 3]));
         }),
         ("success", |s: &mut State| {
             s.step = Step::Success;
-            s.roll = "CS101".into();
+            s.roll = "24CS001".into();
             s.success_info = "Attendance marked successfully!".into();
         }),
     ];
