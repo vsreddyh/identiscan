@@ -431,13 +431,13 @@ export component AppWindow inherits Window {
                         }
                     }
                     PrimaryButton {
-                        label: "Capture photo  (Enter)";
+                        label: "Capture photo (Enter)";
                         box-h: btn-h;
                         font-px: fs-body;
                         tapped => { root.capture(); }
                     }
                     GhostButton {
-                        label: "Cancel  (Esc)";
+                        label: "Cancel (Esc)";
                         box-h: btn-h;
                         font-px: fs-small;
                         tapped => { root.cancel(); }
@@ -487,13 +487,13 @@ export component AppWindow inherits Window {
                         }
                     }
                     PrimaryButton {
-                        label: "Submit attendance  (Enter)";
+                        label: "Submit (Enter)";
                         box-h: btn-h;
                         font-px: fs-body;
                         tapped => { root.submit(); }
                     }
                     GhostButton {
-                        label: "Retake  (Esc)";
+                        label: "Retake (Esc)";
                         box-h: btn-h;
                         font-px: fs-small;
                         tapped => { root.retake(); }
@@ -503,17 +503,20 @@ export component AppWindow inherits Window {
                 if step == "success" : VerticalBox {
                     spacing: gap;
                     alignment: center;
-                    Rectangle {
-                        width: badge-big;
-                        height: badge-big;
-                        border-radius: badge-big / 2;
-                        background: #16a34a;
-                        Text {
-                            text: "✓";
-                            font-size: badge-big * 0.5;
-                            color: #ffffff;
-                            horizontal-alignment: center;
-                            vertical-alignment: center;
+                    HorizontalBox {
+                        alignment: center;
+                        Rectangle {
+                            width: badge-big;
+                            height: badge-big;
+                            border-radius: badge-big / 2;
+                            background: #16a34a;
+                            Text {
+                                text: "✓";
+                                font-size: badge-big * 0.5;
+                                color: #ffffff;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
                         }
                     }
                     Text {
