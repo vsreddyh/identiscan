@@ -84,7 +84,7 @@ const Header = ({ step }) => {
     (step === "success" && name === "Done");
   const reached = (name) =>
     name === "Roll" ||
-    ((name === "Face" || name === "Done") &&
+    (name === "Face" &&
       (step === "camera" || step === "preview" || step === "success")) ||
     (name === "Done" && step === "success");
   return (
