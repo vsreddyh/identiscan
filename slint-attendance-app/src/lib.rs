@@ -46,11 +46,6 @@ pub struct App {
     /// since `Image` is not `Send`.
     pub preview_pixels: Option<SharedPixelBuffer<Rgba8Pixel>>,
     pub preview_label: String,
-    /// Carried failure note shown in the countdown slot while a retake's
-    /// 30 s background timer is still above 10 s (the countdown row would
-    /// otherwise leave the slot empty, and the submit that failed already
-    /// defused the visible timer).
-    pub retake_note: String,
     pub success_info: String,
     /// Live viewfinder state: generation (stop token), whether a frame has
     /// arrived yet, and the latest full-resolution RGB frame for capture.
@@ -209,7 +204,6 @@ fn sync_ui(s: &App) {
         ui.set_error_text(s.error.clone().into());
         ui.set_busy_text(s.busy.clone().into());
         ui.set_preview_label(s.preview_label.clone().into());
-        ui.set_retake_note(s.retake_note.clone().into());
         ui.set_success_text(s.success_info.clone().into());
         ui.set_server_text(format!("Server: {}", s.server).into());
         ui.set_live_active(s.live_active);
@@ -236,7 +230,6 @@ fn retake_to_camera(state: &Shared) {
         // Retake loopback is clean: no error carried into Step 2.
         // The failure note lives only on the failed screen itself
         // (30→10s); the camera restarts with an empty slot until 10s.
-        s.retake_note.clear();
         s.error.clear();
         if let Some(ui) = s.ui.upgrade() {
             ui.set_preview_image(Image::default());
@@ -264,7 +257,6 @@ fn goto_enter_roll(s: &mut App) {
         ui.set_live_active(false);
     }
     s.preview_label.clear();
-    s.retake_note.clear();
     s.countdown = None;
     s.busy.clear();
 }
@@ -519,7 +511,6 @@ fn capture_photo(state: &Shared) {
             return;
         }
         s.error.clear();
-        s.retake_note.clear();
         s.busy = "Capturing…".into();
         let seq = s.capture_seq + 1;
         s.capture_seq = seq;
@@ -694,7 +685,6 @@ pub fn build_app() -> Result<(AppWindow, Shared), slint::PlatformError> {
         jpeg: None,
         preview_pixels: None,
         preview_label: String::new(),
-        retake_note: String::new(),
         success_info: String::new(),
         live_seq: 0,
         live_active: false,
@@ -821,7 +811,6 @@ mod tests {
             jpeg: None,
             preview_pixels: None,
             preview_label: String::new(),
-        retake_note: String::new(),
             success_info: String::new(),
             live_seq: 0,
             live_active: false,
@@ -979,8 +968,6 @@ mod tests {
             // Preview Retake must restart the camera flow, not go home:
             // roll and step say Camera, rejected jpeg is dropped, and the
             // loopback is clean — no error carried into Step 2.
-            // A failed-submit error rides along as the retake note shown
-            // in the countdown slot while the 30 s timer runs down.
             let (ui, state) = setup();
             {
                 let mut s = state.lock().unwrap();
@@ -996,7 +983,6 @@ mod tests {
                 assert_eq!(s.step, Step::Camera);
                 assert_eq!(s.roll, "24CS001");
                 assert!(s.jpeg.is_none());
-                assert!(s.retake_note.is_empty());
                 assert!(s.error.is_empty());
             }
             // Defuse the countdown/live threads the retake started:

@@ -212,6 +212,80 @@ component ActionRow inherits VerticalBox {
     }
 }
 
+// Single photo-step template: title, shared photo frame, one middle slot
+// (countdown 0..10, else the note text), shared action row. Camera and
+// preview (clean + failed) are instances with different text — one layout,
+// no drift. Workflow steps stay distinct; the UI template is shared.
+component PhotoStep inherits VerticalBox {
+    in property <string> title;
+    in property <image> photo;
+    in property <bool> show-placeholder;
+    in property <string> placeholder;
+    in property <string> caption;
+    in property <length> frame-h;
+    in property <length> row-gap;
+    in property <length> font-body;
+    in property <length> font-small;
+    in property <length> font-tiny;
+    in property <int> countdown;
+    in property <string> countdown-label;
+    in property <string> note-text;
+    in property <string> primary-label;
+    in property <string> secondary-label;
+    in property <length> box-h;
+    in property <bool> title-is-error: false;
+    callback primary;
+    callback secondary;
+    // Pinned layout: title top, buttons bottom, photo block centered via
+    // two equal springs. The middle slot has a fixed height (countdown row
+    // or nothing) so the canvas never moves between phases.
+    spacing: row-gap;
+    Text {
+        text: root.title;
+        font-size: root.font-body;
+        font-weight: 600;
+        color: root.title-is-error ? #dc2626 : #1e293b;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+        vertical-stretch: 0;
+    }
+    Rectangle { vertical-stretch: 1; }
+    PhotoFrame {
+        photo: root.photo;
+        show-placeholder: root.show-placeholder;
+        placeholder: root.placeholder;
+        caption: root.caption;
+        frame-h: root.frame-h;
+        font-px: root.font-small;
+        font-tiny: root.font-tiny;
+        vertical-stretch: 0;
+    }
+    VerticalBox {
+        height: root.font-small * 1.8;
+        alignment: center;
+        padding: 0px;
+        // 30 s runs in the background; only the last 10 s surface.
+        // Empty otherwise — the fixed box holds the footprint.
+        if root.countdown >= 0 && root.countdown <= 10 : CountdownRow {
+            label: root.countdown-label;
+            seconds: root.countdown;
+            font-px: root.font-small;
+        }
+    }
+    Rectangle { vertical-stretch: 1; }
+    ActionRow {
+        primary-label: root.primary-label;
+        secondary-label: root.secondary-label;
+        box-h: root.box-h;
+        font-body: root.font-body;
+        font-small: root.font-small;
+        row-gap: 0px;
+        vertical-stretch: 0;
+        primary => { root.primary(); }
+        secondary => { root.secondary(); }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "Identiscan";
     preferred-width: 500px;
@@ -227,7 +301,6 @@ export component AppWindow inherits Window {
     in-out property <string> server-text: "";
     in-out property <bool> show-keypad: true;
     in-out property <int> countdown: -1;
-    in-out property <string> retake-note: "";
     in-out property <image> preview-image;
     in-out property <image> live-image;
     in-out property <bool> live-active: false;
@@ -473,116 +546,64 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                if step == "camera" : VerticalBox {
-                    spacing: gap;
-                    Text {
-                        text: "Look at the camera, then capture";
-                        font-size: fs-body;
-                        font-weight: 600;
-                        color: #1e293b;
-                        horizontal-alignment: center;
-                    }
-                    // Live viewfinder, shared photo frame (see PhotoFrame).
-                    PhotoFrame {
-                        photo: live-image;
-                        show-placeholder: !live-active;
-                        placeholder: "Starting camera…";
-                        caption: "";
-                        frame-h: view-h;
-                        font-px: fs-small;
-                        font-tiny: fs-tiny;
-                    }
-                    // 30 s runs in the background; only the last 10 s surface.
-                    if countdown >= 0 && countdown <= 10 : CountdownRow {
-                        label: "Auto capture in";
-                        seconds: countdown;
-                        font-px: fs-small;
-                    }
-                    // Retake carries its failure note here while the 30 s
-                    // background timer runs down; the countdown takes over
-                    // from 10 s. Same slot, same footprint.
-                    if countdown > 10 && retake-note != "" : Text {
-                        text: retake-note;
-                        font-size: fs-small;
-                        font-weight: 600;
-                        color: #dc2626;
-                        horizontal-alignment: center;
-                        wrap: word-wrap;
-                    }
-                    ActionRow {
-                        primary-label: "Capture photo (Enter)";
-                        secondary-label: "Cancel (Esc)";
-                        box-h: btn-h;
-                        font-body: fs-body;
-                        font-small: fs-small;
-                        row-gap: gap;
-                        primary => { root.capture(); }
-                        secondary => { root.cancel(); }
-                    }
+                // Step 2: same screen for fresh verify and retake loopback.
+                // Fresh: visible 10 s. Retake: 30 s background, empty slot
+                // until 10 s, no error carried.
+                if step == "camera" : PhotoStep {
+                    title: "Look at the camera, then capture";
+                    photo: live-image;
+                    show-placeholder: !live-active;
+                    placeholder: "Starting camera…";
+                    caption: "";
+                    frame-h: view-h;
+                    row-gap: gap;
+                    font-body: fs-body;
+                    font-small: fs-small;
+                    font-tiny: fs-tiny;
+                    countdown: countdown;
+                    countdown-label: "Auto capture in";
+                    note-text: "";
+                    primary-label: "Capture photo (Enter)";
+                    secondary-label: "Cancel (Esc)";
+                    box-h: btn-h;
+                    primary => { root.capture(); }
+                    secondary => { root.cancel(); }
                 }
 
-                if step == "preview" : VerticalBox {
-                    spacing: gap;
-                    Text {
-                        text: "Review the frame, then submit";
-                        font-size: fs-body;
-                        font-weight: 600;
-                        color: #1e293b;
-                        horizontal-alignment: center;
+                // Steps 3 + 4 share this template: clean review submits,
+                // a failed match auto-cancels home — same rows, verbs and
+                // buttons switch on error-text.
+                if step == "preview" : PhotoStep {
+                    title: error-text == "" ? "Review the frame, then submit" : error-text;
+                    title-is-error: error-text != "";
+                    photo: preview-image;
+                    show-placeholder: false;
+                    placeholder: "";
+                    caption: preview-label;
+                    frame-h: view-h;
+                    row-gap: gap;
+                    font-body: fs-body;
+                    font-small: fs-small;
+                    font-tiny: fs-tiny;
+                    countdown: countdown;
+                    countdown-label: error-text == "" ? "Auto submit in" : "Auto cancel in";
+                    note-text: "";
+                    primary-label: error-text == "" ? "Submit (Enter)" : "Retake (Enter)";
+                    secondary-label: error-text == "" ? "Retake (Esc)" : "Cancel";
+                    box-h: btn-h;
+                    primary => {
+                        if (error-text == "") {
+                            root.submit();
+                        } else {
+                            root.retake();
+                        }
                     }
-                    // Captured still, shared photo frame (see PhotoFrame).
-                    // caption carries the live capture metadata, if any.
-                    PhotoFrame {
-                        photo: preview-image;
-                        show-placeholder: false;
-                        placeholder: "";
-                        caption: preview-label;
-                        frame-h: view-h;
-                        font-px: fs-small;
-                        font-tiny: fs-tiny;
-                    }
-                    // 30 s runs in the background; only the last 10 s surface.
-                    // Clean review auto-submits; a failed match auto-cancels
-                    // home instead — same row, different verb.
-                    if countdown >= 0 && countdown <= 10 : CountdownRow {
-                        label: error-text == "" ? "Auto submit in" : "Auto cancel in";
-                        seconds: countdown;
-                        font-px: fs-small;
-                    }
-                    // Failed submit: the 30 s background timer owns no pixels
-                    // until 10 s, so its slot carries the error instead of
-                    // a banner — same footprint, nothing covers the small
-                    // screen. At 10 s the countdown takes the slot back.
-                    if !error-text.is-empty && (countdown < 0 || countdown > 10) : Text {
-                        text: error-text;
-                        font-size: fs-small;
-                        font-weight: 600;
-                        color: #dc2626;
-                        horizontal-alignment: center;
-                        wrap: word-wrap;
-                    }
-                    // clean preview: submit the frame, or retake it.
-                    // failed preview (error shown): no point resubmitting a
-                    // known-bad frame — Retake it or Cancel home instead.
-                    if error-text.is-empty : ActionRow {
-                        primary-label: "Submit (Enter)";
-                        secondary-label: "Retake (Esc)";
-                        box-h: btn-h;
-                        font-body: fs-body;
-                        font-small: fs-small;
-                        row-gap: gap;
-                        primary => { root.submit(); }
-                        secondary => { root.retake(); }
-                    }
-                    if !error-text.is-empty : ActionRow {
-                        primary-label: "Retake (Enter)";
-                        secondary-label: "Cancel";
-                        box-h: btn-h;
-                        font-body: fs-body;
-                        font-small: fs-small;
-                        row-gap: gap;
-                        primary => { root.retake(); }
-                        secondary => { root.cancel(); }
+                    secondary => {
+                        if (error-text == "") {
+                            root.retake();
+                        } else {
+                            root.cancel();
+                        }
                     }
                 }
 
