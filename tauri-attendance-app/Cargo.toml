@@ -23,8 +23,8 @@ serde_json = "1"
 
 # Optimization pass (behavior-preserving): thin LTO + single codegen unit
 # for smaller/faster binaries, symbol stripping (no debuginfo shipped
-# anyway). panic=abort deliberately NOT set: rune relies on catching
-# panics across crates (panic_recovery), which abort would break.
+# anyway). panic strategy left at the default unwind (panic=abort not
+# evaluated for this crate).
 [profile.release]
 lto = "thin"
 codegen-units = 1
