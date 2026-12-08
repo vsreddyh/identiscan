@@ -18,9 +18,9 @@ app.commandLine.appendSwitch("in-process-gpu");
 // no prefetch, telemetry, component updater, or apps in a kiosk.
 // --disable-gpu-shader-disk-cache: no shader cache writes (flash wear).
 // --disable-features: Translate, MediaRouter, AutofillServerCommunication,
-// CalculateNativeWinOcclusion, InterestFeedContentSuggestions,
-// MediaSessionService, HardwareMediaKeyHandling,
-// CertificateTransparencyComponentUpdater - none used here.
+// InterestFeedContentSuggestions, MediaSessionService, HardwareMediaKeyHandling,
+// CertificateTransparencyComponentUpdater - none used here. (No occlusion
+// token: the kiosk runs fullscreen/foreground by design.)
 // Measured: same RSS as in-process-gpu alone, ~0.6pp less idle CPU and
 // ~2x faster cold spawn (0.24 s vs 0.51 s).
 app.commandLine.appendSwitch("disable-dev-shm-usage");
@@ -33,7 +33,7 @@ app.commandLine.appendSwitch("disable-component-update");
 app.commandLine.appendSwitch("disable-default-apps");
 app.commandLine.appendSwitch("disable-extensions");
 app.commandLine.appendSwitch("disable-gpu-shader-disk-cache");
-app.commandLine.appendSwitch("disable-features", "Translate,MediaRouter,AutofillServerCommunication,CalculateNativeWinOcclusion,InterestFeedContentSuggestions,MediaSessionService,HardwareMediaKeyHandling,CertificateTransparencyComponentUpdater");
+app.commandLine.appendSwitch("disable-features", "Translate,MediaRouter,AutofillServerCommunication,InterestFeedContentSuggestions,MediaSessionService,HardwareMediaKeyHandling,CertificateTransparencyComponentUpdater");
 
 const createWindow = () => {
   // Create the browser window.

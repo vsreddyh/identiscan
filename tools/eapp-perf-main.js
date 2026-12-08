@@ -28,7 +28,7 @@ app.commandLine.appendSwitch("disable-component-update");
 app.commandLine.appendSwitch("disable-default-apps");
 app.commandLine.appendSwitch("disable-extensions");
 app.commandLine.appendSwitch("disable-gpu-shader-disk-cache");
-app.commandLine.appendSwitch("disable-features", "Translate,MediaRouter,AutofillServerCommunication,CalculateNativeWinOcclusion,InterestFeedContentSuggestions,MediaSessionService,HardwareMediaKeyHandling,CertificateTransparencyComponentUpdater");
+app.commandLine.appendSwitch("disable-features", "Translate,MediaRouter,AutofillServerCommunication,InterestFeedContentSuggestions,MediaSessionService,HardwareMediaKeyHandling,CertificateTransparencyComponentUpdater");
 
 const t0 = Date.now();
 const mark = (m) => console.error(`[PERF] ${m} t=${Date.now() - t0}ms`);
