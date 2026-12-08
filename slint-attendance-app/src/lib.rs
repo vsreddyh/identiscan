@@ -927,6 +927,32 @@ mod tests {
         }
 
         #[test]
+        fn failed_preview_enter_retakes() {
+            // Error on preview (e.g. face not recognised): Enter retakes
+            // instead of resubmitting the known-bad frame.
+            let (ui, state) = setup();
+            {
+                let mut s = state.lock().unwrap();
+                s.step = Step::Preview;
+                s.roll = "24CS001".into();
+                s.jpeg = Some(vec![1, 2, 3]);
+                s.error = "Face not recognised".into();
+                sync_ui(&s);
+            }
+            key(&ui, "\n");
+            assert_eq!(state.lock().unwrap().step, Step::Camera);
+            // Defuse the timer threads the retake started (headless has no
+            // event loop, so stop them explicitly like the retake test).
+            {
+                let mut s = state.lock().unwrap();
+                s.countdown_seq += 1;
+                s.live_seq += 1;
+                s.countdown = None;
+                sync_ui(&s);
+            }
+        }
+
+        #[test]
         fn retake_returns_to_camera_with_roll() {
             // Preview Retake must restart the camera flow, not go home:
             // roll and step say Camera, rejected jpeg is dropped.

@@ -701,13 +701,24 @@ fn view(s: &State, cx: &mut Cx<State>) -> El {
                     ),
                 );
             }
-            root = root.child(
+            // Clean preview: submit the frame, or retake it. Failed preview
+            // (error shown): no point resubmitting a known-bad frame —
+            // Retake it or Cancel home instead.
+            root = root.child(if s.error.is_empty() {
                 row().key("preview-actions").w_full().max_w(500.0).gap(12.0).center()
                     .child(action_button("Submit (Enter)", "submit", s.busy.is_empty(), tok::accent(0, dark), 2.0, dark, |s| submit_attendance(s)))
                     .child(action_button("Retake (Esc)", "retake", true, t.control_off, 1.0, dark, |s| {
                         retake_to_camera(s);
-                    })),
-            );
+                    }))
+            } else {
+                row().key("preview-actions").w_full().max_w(500.0).gap(12.0).center()
+                    .child(action_button("Retake (Enter)", "retake", s.busy.is_empty(), tok::accent(0, dark), 2.0, dark, |s| retake_to_camera(s)))
+                    .child(action_button("Cancel", "cancel", true, t.control_off, 1.0, dark, |s| {
+                        s.countdown_seq += 1;
+                        s.error.clear();
+                        s.goto_enter_roll();
+                    }))
+            });
         }
         Step::Success => {
             root = root.child(
@@ -770,7 +781,11 @@ fn hardware_key(s: &mut State, key: &rune::KeyEvent) -> bool {
                 true
             }
             Step::Preview => {
-                submit_attendance(s);
+                if s.error.is_empty() {
+                    submit_attendance(s);
+                } else {
+                    retake_to_camera(s);
+                }
                 true
             }
             _ => false,
@@ -1088,6 +1103,43 @@ mod tests {
         assert!(hardware_key(
             &mut st,
             &rune::KeyEvent { key: rune::Key::Escape, mods: Default::default() }
+        ));
+        assert_eq!(st.step, Step::Camera);
+        assert_eq!(st.roll, "A1");
+    }
+
+    #[test]
+    fn failed_preview_offers_retake_not_submit() {
+        // Error on preview (e.g. face not recognised): the Submit button
+        // is replaced by Retake + Cancel, and Enter retakes instead of
+        // resubmitting the known-bad frame.
+        let mut rt = harness(Step::Preview);
+        assert!(rt.find("submit").is_some());
+        // Rebuild the view from a state carrying the error (same shape as
+        // harness(), plus the failed-submit message).
+        let mut st = State::new("http://localhost:5003".into());
+        st.roll = "CS101".into();
+        st.step = Step::Preview;
+        st.error = "Face not recognised".into();
+        {
+            let (w, h) = (8u32, 4u32);
+            st.preview.set(w, h, vec![200u8; (w * h * 4) as usize]);
+            st.preview_label = "test".into();
+            st.jpeg = Some(Arc::new(vec![1, 2, 3]));
+        }
+        let env = Env { system_dark: true, scale: 2.0 };
+        let mut rt = Runtime::new(st, view, (500.0, 760.0), env);
+        rt.frame(0.0);
+        assert!(rt.find("submit").is_none());
+        assert!(rt.find("retake").is_some());
+        assert!(rt.find("cancel").is_some());
+        let mut st = State::new("http://localhost:5003".into());
+        st.step = Step::Preview;
+        st.roll = "A1".into();
+        st.error = "Face not recognised".into();
+        assert!(hardware_key(
+            &mut st,
+            &rune::KeyEvent { key: rune::Key::Enter, mods: Default::default() }
         ));
         assert_eq!(st.step, Step::Camera);
         assert_eq!(st.roll, "A1");

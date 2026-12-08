@@ -122,7 +122,12 @@ const App = () => {
         } else if (step === "camera") {
           capturePhoto();
         } else if (step === "preview") {
-          submitAttendance();
+          // Failed preview: retake instead of resubmitting a known-bad frame.
+          if (errorMessage) {
+            retakeToCamera();
+          } else {
+            submitAttendance();
+          }
         }
         return;
       }
@@ -137,7 +142,7 @@ const App = () => {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [step, rollNumber, stream, capturedImage]);
+  }, [step, rollNumber, stream, capturedImage, errorMessage]);
 
   useEffect(() => {
     if (errorMessage) {
@@ -375,15 +380,28 @@ const App = () => {
             </div>
           )}
           <div className="button-container">
-            <button onClick={submitAttendance} className="submit-button">
-              Submit (Enter)
-            </button>
-            <button
-              onClick={retakeToCamera}
-              className="cancel-button"
-            >
-              Retake (Esc)
-            </button>
+            {errorMessage ? (
+              <>
+                <button onClick={retakeToCamera} className="submit-button">
+                  Retake (Enter)
+                </button>
+                <button onClick={cancelToEnterRoll} className="cancel-button">
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <>
+                <button onClick={submitAttendance} className="submit-button">
+                  Submit (Enter)
+                </button>
+                <button
+                  onClick={retakeToCamera}
+                  className="cancel-button"
+                >
+                  Retake (Esc)
+                </button>
+              </>
+            )}
           </div>
         </div>
       )}
