@@ -8,6 +8,17 @@ const { app, BrowserWindow } = require("electron");
 // process only buys an extra process plus ~50 MB duplicated overhead.
 // Measured: -8.5% idle RSS, 6 -> 5 processes, UI unchanged.
 app.commandLine.appendSwitch("in-process-gpu");
+// Small-device hardening (behavior-preserving, single-window file:// kiosk):
+// --disable-dev-shm-usage: tiny /dev/shm (often 64 MB on small devices)
+// crashes Chromium tabs; spill to /tmp instead.
+// --no-first-run/--no-default-browser-check: skip first-run tasks.
+// --renderer-process-limit=1: one window, one renderer.
+// --disable-features=Translate,MediaRouter: no translation/casting here.
+app.commandLine.appendSwitch("disable-dev-shm-usage");
+app.commandLine.appendSwitch("no-first-run");
+app.commandLine.appendSwitch("no-default-browser-check");
+app.commandLine.appendSwitch("renderer-process-limit", "1");
+app.commandLine.appendSwitch("disable-features", "Translate,MediaRouter");
 
 const createWindow = () => {
   // Create the browser window.

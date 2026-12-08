@@ -13,7 +13,11 @@ tauri-build = { version = "2", features = [] }
 # `frontendDist` bundle; without it tauri::is_dev() is true and the window
 # navigates to `devUrl` (http://localhost:1420) instead — a blank "connection
 # refused" page in production.
-tauri = { version = "2", features = ["custom-protocol"] }
+# Minimal feature set for the kiosk: wry webview + X11, asset compression
+# and the custom-protocol that serves the embedded bundle in release.
+# Leaves out dbus (no notifications/dialogs/tray in this app).
+# Behavior-preserving: same window, same bundle, same permissions.
+tauri = { version = "2", default-features = false, features = ["wry", "x11", "compression", "custom-protocol", "dynamic-acl"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

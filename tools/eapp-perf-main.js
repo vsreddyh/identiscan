@@ -13,8 +13,14 @@ const { app, BrowserWindow } = require("electron");
 
 // Same flags as the shipping my-electron-app/main.js so measurements
 // reflect the real app: in-process GPU saves ~50 MB idle RSS (6 -> 5 procs)
-// under Xvfb/SwiftShader with no UI change.
+// under Xvfb/SwiftShader with no UI change; the small-device switches
+// (dev-shm, first-run, renderer limit, Translate/MediaRouter off) likewise.
 app.commandLine.appendSwitch("in-process-gpu");
+app.commandLine.appendSwitch("disable-dev-shm-usage");
+app.commandLine.appendSwitch("no-first-run");
+app.commandLine.appendSwitch("no-default-browser-check");
+app.commandLine.appendSwitch("renderer-process-limit", "1");
+app.commandLine.appendSwitch("disable-features", "Translate,MediaRouter");
 
 const t0 = Date.now();
 const mark = (m) => console.error(`[PERF] ${m} t=${Date.now() - t0}ms`);
