@@ -1,7 +1,8 @@
 name: opencode-review
 
-# Automatic PR review ONLY by Hy4 Flash via a pinned v1.19.6
-# OpenCode CLI installed explicitly (`opencode github run` invoked directly).
+# Automatic PR review ONLY by Hy4 Flash via OpenCode v2.
+# OpenCode CLI installed as latest v2 (`opencode run` invoked directly; the
+# deprecated `opencode github` subcommand / composite action is gone in v2).
 # Trigger is pull_request only: no /oc comment commands, no issue triage,
 # no schedules. Review-only: contents:read so it cannot push code; it posts
 # findings as PR comments.
@@ -38,30 +39,24 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Cache opencode
-        uses: actions/cache@v4
-        with:
-          path: ~/.opencode/bin
-          key: opencode-${{ runner.os }}-${{ runner.arch }}-v1.19.6
-
-      - name: Install opencode (pinned v1.19.6)
+      - name: Install opencode (latest v2)
         run: |
-          if [ ! -x "$HOME/.opencode/bin/opencode" ] || [ "$("$HOME/.opencode/bin/opencode" --version)" != "1.19.6" ]; then
-            curl -fsSL https://opencode.ai/install | bash -s -- --version 1.19.6 --no-modify-path
-          fi
+          curl -fsSL https://opencode.ai/install | bash
           echo "$HOME/.opencode/bin" >> "$GITHUB_PATH"
+          opencode --version
 
       - name: Run OpenCode review
-        run: opencode github run
+        run: opencode run --auto -m opencode-go/hy4-flash "$PROMPT"
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          MODEL: opencode-go/hy4-flash
-          USE_GITHUB_TOKEN: "true"
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENCODE_PERMISSION: '{"bash":{"*":"deny","gh*":"allow","gh pr review*":"deny"}}'
           PROMPT: |
             Review this pull request for behaviour-level problems, including
             docs that would make an operator run the wrong command or believe
-            a false claim, and post them as a PR comment. Do not modify code,
+            a false claim, and post them as a PR comment using `gh pr comment <number> --body ...`
+            (or `gh api` review); do not approve the PR. Do not modify code,
             push commits, or create branches or PRs. If there are none, say so
             once and stop.
             Hard rules — this review is strictly read-only, and CI fails if
